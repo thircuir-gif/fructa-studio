@@ -133,12 +133,13 @@ tr.pick td{color:var(--jade);font-weight:700}
         <div class="btns" style="margin-top:8px">
           <button class="btn primary" id="invent">Invent a species</button>
           <button class="btn" id="replica">Real one</button>
+          <button class="btn" id="openOne">Open one</button>
           <button class="btn" id="mutate">Mutate</button>
           <button class="btn" id="undo" disabled>Undo</button>
           <button class="btn" id="redo" disabled>Redo</button>
         </div>
         <h3>Discover <small>six at a time</small></h3>
-        <div class="btns"><button class="btn" id="discover">Six inventions</button><button class="btn" id="discoverReal">Six real ones</button></div>
+        <div class="btns"><button class="btn" id="discover">Six inventions</button><button class="btn" id="discoverReal">Six real ones</button><button class="btn" id="discoverOpen">Six opened</button></div>
         <div id="discGrid" class="sgrid"></div>
         <h3>Parents <small>tap up to three</small></h3>
         <div id="garden"></div>
@@ -158,6 +159,14 @@ tr.pick td{color:var(--jade);font-weight:700}
         <p class="note">These buttons scale the whole piece, skin and stem included. The sliders above change the size only.</p></div>
         <div data-eng="2">
         <div data-round>
+        <h3>Open it <small>show what is inside</small></h3>
+        <div class="chips" id="openT"></div>
+        <div id="openBox">
+        <div class="row pick" style="margin-top:8px"><label for="sel-inside">Inside like</label><select id="sel-inside"></select></div>
+        <div id="s2-open"></div>
+        <div class="grp">Inside</div><div id="s2-inside"></div>
+        <p class="note" id="openNote"></p>
+        </div>
         <h3>Silhouette <small>drag the dots</small></h3>
         <canvas id="prof2" aria-label="Outline editor: drag the dots to change the silhouette, including the hollows at the stem and base"></canvas>
         <div class="btns" style="margin-top:6px"><button class="btn" id="profReset">Back to the species' outline</button></div>
@@ -2703,6 +2712,8 @@ const DEF = {
   dents: 0, dentMm: 3, wrinkMm: 0, wrinkGap: 9, scars: 0,
   leafN: 9, leafRib: 15, leafReach: 0.7, leafStep: 1.8,
   branchN: 11, branchGirth: 1, branchAngle: 60, branchRings: 0.5, branchFlat: true,
+  splitT: 'none', splitDir: 90, splitDeg: 90, splitAt: 0.55, splitTilt: 12, splitOff: 0, splitLen: 0.75, splitMm: 60, splitDeep: 22, splitLip: 2, splitRag: 0.5,
+  inK: 'flesh', inMm: 1, inRind: 4, inSeed: 7, inN: 6, inOpen: 0.45, inAt: 0.48,
 };
 const SKINS = { none: 'None', spikes: 'Packed spikes', plates: 'Packed plates', beads: 'Packed beads', horns: 'Scattered horns', warts: 'Scattered warts', eyes: 'Pineapple eyes', kernels: 'Kernels in rows', bracts: 'Overlapping bracts', net: 'Net', seeds: 'Seeds in pits', rings: 'Rings', pits: 'Pits and eyes', leaves: 'Wrapped leaves', florets: 'Florets' };
 
@@ -2748,7 +2759,7 @@ function bodyOf(p) {
   const ph = Array.from({ length: 8 }, () => r() * TAU), spin = (p.lobeSpin || 0) * Math.PI / 180, cd = (p.cleftDir || 0) * Math.PI / 180, bi = p.lobeBias || 0;
   const cross = u => sh >= 0 ? Math.pow(Math.max(0, Math.sin(Math.PI * u)), 2 - 1.58 * sh) : 1 - Math.pow(Math.abs(Math.cos(Math.PI * u)), 2 + 1.9 * sh); // creases .. waves .. ridges
   const thOf = (th, s) => th - spin * s + (n ? 0.32 * vr / Math.max(n, 4) * (Math.sin(6 * s + ph[0] + 2 * th) + 0.5 * Math.sin(11 * s + ph[1] - th)) : 0);
-  const win = (s, c, w) => { const d = Math.abs(s - c) / w; return d >= 1 ? 0 : (1 - d * d) ** 2; };
+  const flat = isOpen(p) ? s => 1 - sstep(0.84, 0.97, s) : () => 1, win = (s, c, w) => { const d = Math.abs(s - c) / w; return d >= 1 ? 0 : (1 - d * d) ** 2 * flat(s); };
   const surf = (th, s) => {
     const q = O.at(s); let rr = q[0], z = q[1];
     if (on) {
@@ -2893,10 +2904,205 @@ function skinOf(p, B, W, bkey) {
     return d;
   };
 }
+// ---------- opened fruits: a burst rind, a wedge or half taken away, or a flat cut across, with the inside modelled as relief ----------
+// Everything inside is a height along the direction the plaster leaves (the cut's facing, or up), so it never hooks into the mold.
+const INSIDES = { flesh: 'Plain flesh', pips: 'Core with pips', stone: 'Stone', segments: 'Citrus segments', arils: 'Packed juicy seeds', fig: 'Fig', cavity: 'Hollow with large seeds', chambers: 'Hollow chambers', locules: 'Tomato chambers', seedy: 'Small seeds in flesh', layers: 'Layers', pods: 'Soft lobes', cob: 'Cob', rays: 'Core and rays', trunk: 'Branching trunk' };
+const SPLITS = { none: 'Whole', burst: 'Burst open', half: 'Cut in half', wedge: 'Wedge missing', cross: 'Cut across' };
+const isOpen = p => !!p.splitT && p.splitT !== 'none' && p.kind !== 'branch';
+function c2(u, v, g, jit, salt, o) { // two nearest cell centres on a jittered plane: distances, id, offset from the nearest centre
+  const X = Math.floor(u / g), Y = Math.floor(v / g); let f1 = 1e9, f2 = 1e9;
+  for (let a = X - 1; a <= X + 1; a++) for (let b = Y - 1; b <= Y + 1; b++) { const h = hash4(a, b, 7, salt), dx = u - (a + 0.5 + jit * (hf(h) - 0.5)) * g, dy = v - (b + 0.5 + jit * (hf(hash4(h, 1, 0, salt)) - 0.5)) * g, d = Math.hypot(dx, dy); if (d < f1) { f2 = f1; f1 = d; o[2] = h; o[3] = dx; o[4] = dy; } else if (d < f2) f2 = d; }
+  o[0] = f1; o[1] = f2; return o;
+}
+function insideOf(p) { // c: m 'L' lengthwise cut (u from the axis, v height, H) or 'T' cut across (u, v in the plane, th); d mm in from the skin, R half width
+  const T = p.inK || 'flesh', g = Math.max(1.2, p.inSeed), n = Math.max(2, Math.round(p.inN)), op = clamp(p.inOpen, 0.05, 0.95), at = clamp(p.inAt, 0.15, 0.85), rind = Math.max(0.5, p.inRind), sd = (p.seed || 1) * 17 + 3, o = [0, 0, 0, 0, 0], o2 = [0, 0, 0, 0, 0], ph = hf(hash4(sd, 5, 5, 5)) * TAU;
+  const dome = q => { const e = clamp((q[1] - q[0]) / (q[0] + q[1] + 1e-9) * 1.3, 0, 1); return Math.sqrt(1 - (1 - e) * (1 - e)); }, rnd = q => hf(hash4(q[2], 3, 1, sd));
+  const oval = (u, v, a, b) => { const e = (u / a) ** 2 + (v / b) ** 2; return e >= 1 ? 0 : Math.sqrt(1 - e); }, seed = (u, v, l, w) => { const t = v / l; if (Math.abs(t) >= 1) return 0; const x = u / (w * Math.sqrt(1 - t * t) * (1 - 0.38 * t)); return Math.abs(x) >= 1 ? 0 : Math.pow(1 - x * x, 0.45); };
+  const flesh = (u, v, a = 1) => 0.48 * a * (0.35 * vnoise(u / 3.1, v / 8, 1, sd) + 0.2 * vnoise(u / 1.2, v / 3, 2, sd)), rim = d => sstep(rind - 0.4, rind + 0.7, d), puff = (x, w) => { const e = 1 - clamp(x / w, 0, 1); return Math.sqrt(1 - e * e); };
+  const sect = (th, k) => { const a = mod((th - ph) / TAU * k, k), i = Math.floor(a); return [(a - i - 0.5) * TAU / k, i]; };
+  const pulp = (u, v, a, b) => { c2(u / a, v / b, g, 0.8, sd + 4, o); return dome(o); }; // juice sacs, stretched
+  const K = {
+    flesh: c => -0.6 * rim(c.d) + flesh(c.u, c.v, 1.3),
+    pips: c => {
+      const R = c.R, D = 0.045 * R + 1.5; let h = -0.5 * rim(c.d) + flesh(c.u, c.v, 0.8);
+      if (c.m === 'L') { const y = c.v / c.H - at, e = Math.hypot(c.u / (0.36 * R), y / 0.25), x = Math.abs(c.u) - 0.155 * R, w = c.v - at * c.H; h -= 0.7 * Math.exp(-(((e - 1) / 0.06) ** 2)); if (y > 0.2) h -= 0.8 * Math.exp(-((c.u / 1.4) ** 2)); const q = 1 - (x / (0.115 * R)) ** 2 - (w / (0.17 * c.H)) ** 2; if (q > 0) h -= D * sstep(0, 0.35, q); h += (D + 0.05 * R) * seed(x, w + 0.02 * c.H, 0.12 * c.H, 0.062 * R); }
+      else { const r = Math.hypot(c.u, c.v), [a] = sect(c.th, n), x = r * Math.cos(a) - 0.23 * R, y = r * Math.sin(a), q = 1 - (x / (0.15 * R)) ** 2 - (y / (0.065 * R)) ** 2; if (q > 0) h -= D * sstep(0, 0.35, q); h += (D + 0.04 * R) * seed(y, -x - 0.01 * R, 0.1 * R, 0.045 * R); h -= 0.6 * Math.exp(-(((r / R - 0.46 - 0.03 * Math.cos(n * c.th - n * ph)) / 0.02) ** 2)); const [b] = sect(c.th, 2 * n); h += 0.9 * kern(Math.hypot(r - 0.46 * R, r * b) / (0.03 * R)); }
+      return h;
+    },
+    stone: c => {
+      const R = c.R, a = op * R, L = c.m === 'L', b = L ? Math.min(0.42 * c.H, a * 1.28) : a * 0.86, y = L ? c.v - at * c.H : c.v, e = Math.hypot(c.u / a, y / b), an = Math.atan2(y, c.u); let h = -0.5 * rim(c.d) + 0.5 * sstep(1, 1.3, e) * vnoise(Math.cos(an) * 9, Math.sin(an) * 9, e * 1.6, sd) + flesh(c.u, c.v, 0.4);
+      h -= 0.05 * R * Math.exp(-(((e - 1.03) / 0.07) ** 2)); if (e < 1) { const wx = c.u + 0.07 * R * vnoise(c.u / (0.09 * R), y / (0.12 * R), 3, sd), wy = y + 0.07 * R * vnoise(c.u / (0.09 * R), y / (0.12 * R), 8, sd), w = Math.abs(vnoise(wx / (0.075 * R), wy / (0.17 * R), 5, sd)); h += 0.5 * a * Math.sqrt(1 - e * e) - 0.028 * R * Math.exp(-((w / 0.13) ** 2)) * sstep(1, 0.8, e) - 0.02 * R * Math.exp(-((c.u / (0.02 * R)) ** 2)) * sstep(1, 0.85, e); } return h;
+    },
+    segments: c => {
+      const R = c.R; let db, ra, ta, i; if (c.m === 'T') { const r = Math.hypot(c.u, c.v), s = sect(c.th + 0.12 * Math.sin(c.th * 2 + ph), n); i = s[1]; ra = r; ta = r * Math.sin(s[0]); db = Math.min(r * Math.sin(Math.PI / n - Math.abs(s[0])) - 0.5, r - 0.09 * R, c.d - rind); } else { ra = Math.abs(c.u); ta = c.v; i = c.u > 0 ? 1 : 0; db = Math.min(ra - 0.07 * R, c.d - rind); }
+      const pith = -0.8 * rim(c.d + 1) + 0.12 * vnoise(c.u / 1.5, c.v / 1.5, 1, sd); if (db <= 0) return pith; const w = sstep(0, 1, db); c2(ra / 2.7, ta + i * 71, g, 0.8, sd + 4, o); return pith + w * (0.06 * R * puff(db, 0.14 * R) - 0.9 + 0.36 * g * dome(o) * (0.7 + 0.5 * rnd(o)));
+    },
+    arils: c => {
+      const R = c.R; let e; if (c.m === 'T') { const r = Math.hypot(c.u, c.v), [a] = sect(c.th + 0.2 * Math.sin(2 * c.th), n); e = Math.min(r * Math.sin(Math.PI / n - Math.abs(a)), r - 0.1 * R); } else { c2(c.u + 0.12 * R * vnoise(c.u / R * 3, c.v / R * 3, 1, sd), c.v, Math.max(0.8 * R, 4 * g), 0.7, sd + 9, o2); e = (o2[1] - o2[0]) / 2; }
+      const w = sstep(0.4, 1.8, Math.min(e, c.d - rind)); c2(c.u, c.v, g, 0.75, sd + 4, o); return 0.15 * vnoise(c.u / 2, c.v / 2, 1, sd) - 0.7 * rim(c.d) + w * (-0.45 * g + 0.72 * g * dome(o) * (0.8 + 0.4 * rnd(o)));
+    },
+    fig: c => {
+      const e = clamp((c.d - rind) / (0.8 * c.R - rind), 0, 1), w = sstep(0, 0.1, e), y = c.m === 'L' ? c.v - at * c.H : c.v, a = Math.atan2(y, c.u), r = Math.hypot(c.u, y); c2(c.u, c.v, g, 0.85, sd + 4, o); const fr = 0.5 + 0.5 * Math.sin(a * 46 + 3 * vnoise(r / 6, a * 4, 0, sd));
+      return flesh(c.u, c.v, 0.4) - 0.5 * rim(c.d) + w * (-0.4 * g + 0.75 * g * dome(o) * (0.5 + 0.7 * rnd(o)) + 0.25 * g * fr * (1 - e)) - op * 0.42 * c.R * sstep(0.5, 1, e);
+    },
+    cavity: c => {
+      const R = c.R, L = c.m === 'L', y = L ? c.v - at * c.H : c.v, an = Math.atan2(y, c.u), a = op * R * (L ? 1 : 1 + 0.12 * Math.cos(n * (c.th - ph))), b = L ? Math.min(op * 0.62 * c.H, Math.min(at, 1 - at) * c.H * 0.8) : a, e = Math.hypot(c.u / a, y / b) + 0.05 * vnoise(c.u / (0.18 * R), y / (0.18 * R), 1, sd), D = Math.min(0.34 * R, 34); let h = -0.5 * rim(c.d) + flesh(c.u, c.v, 0.9); if (e > 1.12) return h;
+      h -= D * sstep(1.04, 0.72, e) - 0.9 * Math.exp(-(((e - 1.05) / 0.04) ** 2)); h += sstep(1, 0.85, e) * (0.05 * R * vnoise(c.u / (0.1 * R), y / (0.1 * R), 4, sd) + 1.6 * Math.max(0, 0.35 - Math.abs(vnoise(Math.cos(an) * 5, Math.sin(an) * 5, e * 2.5, sd + 2))) * 3);
+      c2(c.u, c.v, g, 0.62, sd + 4, o); const cu = c.u - o[3], cy = y - o[4], ce = Math.hypot(cu / a, cy / b); if (ce < 0.97 && rnd(o) > 0.12) { const t = Math.atan2(cy, cu) + 0.9 * (rnd(o) - 0.5), du = o[3], dv = o[4], x = -du * Math.sin(t) + dv * Math.cos(t), z = -(du * Math.cos(t) + dv * Math.sin(t)); h += 0.26 * g * seed(x, z, 0.56 * g, 0.33 * g) + 0.12 * g * sstep(0.8, 0, o[0] / g); } return h;
+    },
+    chambers: c => {
+      const R = c.R, D = Math.min(0.36 * R, 34); let w, pl; const y = c.v / Math.max(1, c.H); if (c.m === 'T') { const r = Math.hypot(c.u, c.v), [a] = sect(c.th, n), e = r * Math.sin(Math.PI / n - Math.abs(a)); w = Math.min(c.d - rind, Math.max(e - 1.4, 0)); pl = 0.24 * R - r + 2 * vnoise(c.u / 6, c.v / 6, 1, sd); } else { w = Math.min(c.d - rind, 1e9); pl = 0.3 * R * sstep(0.4, 0.86, y) - Math.abs(c.u) + 2 * vnoise(c.u / 6, c.v / 6, 1, sd); w = Math.min(w, Math.max(0, Math.abs(c.u + 3 * vnoise(c.v / 30, 1, 1, sd)) - 1.3)); }
+      let h = 0.2 * vnoise(c.u / 4, c.v / 4, 1, sd) - D * sstep(0, 0.16 * R, w) - 0.4 * sstep(0, 1, w); if (pl > -4) { const k = sstep(-4, 4, pl); h = h * (1 - k) + k * (-0.12 * R); c2(c.u, c.v, g, 0.7, sd + 4, o); if (rnd(o) > 0.15) h += k * 0.3 * g * oval(o[3], o[4], 0.44 * g, 0.4 * g); } return h;
+    },
+    locules: c => {
+      const R = c.R; let db; if (c.m === 'T') { const r = Math.hypot(c.u, c.v), [a, i] = sect(c.th + 0.1 * Math.sin(3 * c.th), n), k = 0.2 + 0.08 * hf(hash4(i, 1, 1, sd)); db = Math.min(r * Math.sin(Math.PI / n - Math.abs(a)) - 0.035 * R, r - k * R, c.d - rind); } else db = Math.min(Math.abs(c.u) - 0.16 * R - 0.05 * R * Math.sin(c.v / c.H * 7), c.d - rind, (0.44 - Math.abs(c.v / c.H - 0.5)) * c.H);
+      let h = flesh(c.u, c.v, 0.5) - 0.3 * rim(c.d); if (db > 0) { const w = sstep(0, 1.4, db); c2(c.u, c.v, g, 0.65, sd + 4, o); h += w * (-0.03 * R - 1.2 + 0.05 * R * puff(db, 0.12 * R) + 0.09 * g * dome(o)); if (rnd(o) > 0.35) { const t = 6.3 * hf(hash4(o[2], 6, 1, sd)), x = o[3] * Math.cos(t) + o[4] * Math.sin(t), z = o[4] * Math.cos(t) - o[3] * Math.sin(t); h += sstep(0.1 * g, 0.4 * g, db) * (0.17 * g * seed(x, z, 0.36 * g, 0.22 * g) - 0.05 * g * Math.exp(-(((o[0] / g - 0.42) / 0.07) ** 2))); } } return h;
+    },
+    seedy: c => {
+      const R = c.R, e = c.d / R; let h = -0.6 * rim(c.d) + flesh(c.u, c.v, 0.7); if (c.m === 'T') h += 0.5 * Math.sin(c.th * 26 + ph) * sstep(0.08, 0.3, e) * sstep(0.95, 0.7, e); const k = g * 1.7; c2(c.u, c.v, k, 0.8, sd + 4, o); const cd = c.d - 0.5 * (Math.abs(o[3]) + Math.abs(o[4])) * 0; if (cd < rind + 0.1 * R || rnd(o) < op * 0.35) return h;
+      const t = (c.m === 'T' ? c.th : Math.PI / 2) + 2.2 * (hf(hash4(o[2], 6, 1, sd)) - 0.5), x = -o[3] * Math.sin(t) + o[4] * Math.cos(t), z = -(o[3] * Math.cos(t) + o[4] * Math.sin(t)); const w = sstep(rind + 0.1 * R, rind + 0.16 * R, cd); return h + w * (-0.2 * g * kern(o[0] / (0.75 * g)) + 0.45 * g * seed(x, z, 0.5 * g, 0.28 * g));
+    },
+    layers: c => { // onion rings, or folded cabbage leaves when 'open' is high
+      const R = c.R, L = c.m === 'L', wv = op * op * 0.5; let dd = c.d + wv * R * (0.5 * vnoise(c.u / (0.26 * R), c.v / (0.26 * R), 1, sd) + 0.24 * vnoise(c.u / (0.09 * R), c.v / (0.09 * R), 2, sd)) * sstep(0, 0.35 * R, c.d); const x = dd / g, i = Math.floor(x), f = Math.abs(2 * (x - i) - 1); let h = 0.2 * g * (0.8 + op) * (Math.sqrt(Math.max(0, 1 - f ** 5)) - 1) - (i > 0 ? (0.08 + 0.2 * op) * g * hf(hash4(i, 2, 1, sd)) : 0) + 0.1 * vnoise(c.u / 2, c.v / 2, 1, sd);
+      if (L) { const y = c.v / c.H, w = op > 0.5 ? 0.17 * R * (1 - y / 0.55) : 0.24 * R * (1 - y / 0.13), q = sstep(-1, 1.2, w - Math.abs(c.u)); if (y < 0.56) h = h * (1 - q) + q * (0.5 + flesh(c.u, c.v, 0.8)); } else if (op > 0.5) { const q = sstep(-1, 1.2, 0.13 * R - Math.hypot(c.u, c.v)); h = h * (1 - q) + q * 0.6; } return h;
+    },
+    pods: c => {
+      const R = c.R; let db, k; if (c.m === 'T') { const r = Math.hypot(c.u, c.v), [a, i] = sect(c.th + 0.14 * Math.sin(2 * c.th + ph), n); k = i; db = Math.min(r * Math.sin(Math.PI / n - Math.abs(a)), r - 0.05 * R, c.d - rind); } else { const v = c.v + (c.u > 0 ? 0.3 : 0) * g + 0.1 * g * vnoise(c.u / g * 2, c.v / g * 2, 1, sd), j = Math.floor(v / g), f = v / g - j; k = j; db = Math.min(Math.abs(c.u) - 0.035 * R, c.d - rind, Math.min(f, 1 - f) * g); }
+      const e = 0.13 * vnoise(c.u / 8, c.v / 8, 1, sd); if (db <= 0) return -0.03 * R * rim(c.d) - sstep(rind - 1, rind + 1, c.d) + e; const W = Math.min(0.2 * R, c.m === 'T' ? 0.7 * R * Math.sin(Math.PI / n) : 0.42 * g); return -0.03 * R - 1 + W * 0.9 * puff(db, W) * (0.85 + 0.3 * hf(hash4(k, 4, 1, sd))) + 0.3 * vnoise(c.u / 5, c.v / 12, 2, sd) + e;
+    },
+    cob: c => {
+      const R = c.R; if (c.d < rind) { let t; if (c.m === 'T') { const k = Math.max(6, Math.round(TAU * R / g)); t = 2 * sect(c.th, k)[0] / TAU * k; } else { const x = c.v / (g * 0.72) + (c.u > 0 ? 0.5 : 0); t = 2 * (x - Math.floor(x)) - 1; } return 0.22 * g * Math.pow(Math.max(0, 1 - Math.abs(t) ** 4), 0.5) * sstep(rind, rind - 1.5, c.d) - 0.8; }
+      c2(c.u, c.v, 2.6, 0.9, sd + 4, o); const m = sstep(rind + 0.22 * R, rind + 0.3 * R, c.d); return -1.6 - 1.2 * m + (0.7 + 0.5 * m) * dome(o) * 0.8 + 0.4 * vnoise(c.u / 1.5, c.v / 1.5, 1, sd);
+    },
+    rays: c => {
+      const R = c.R, T2 = c.m === 'T', r = T2 ? Math.hypot(c.u, c.v) : Math.abs(c.u), x = r / R - op * (1 + 0.05 * vnoise(c.u / (0.2 * R), c.v / (0.2 * R), 1, sd)); let h = -0.5 * rim(c.d) - 0.9 * Math.exp(-((x / 0.022) ** 2)) + 0.8 * sstep(0.02, -0.06, x) + flesh(c.u, c.v, 0.4);
+      if (T2) h += 0.7 * vnoise(Math.cos(c.th) * 13, Math.sin(c.th) * 13, r / (0.7 * R), sd) * sstep(0.05, 0.3, r / R); else if (c.H > 3.2 * R) h += 0.7 * vnoise(c.u / (0.05 * R), c.v / (0.5 * R), 1, sd); else { // squat: a pale heart with veins running out to the skin
+        const y = c.v - 0.56 * c.H, e = Math.hypot(c.u / (op * R), y / (0.27 * c.H)), an = Math.atan2(y - 0.1 * c.H, c.u), q = sstep(0.95, 1.3, e); h = -0.5 * rim(c.d) + flesh(c.u, c.v, 0.4) - 0.045 * R * sstep(1.02, 0.6, e) - 0.7 * Math.exp(-(((e - 1.05) / 0.06) ** 2)) + q * (0.8 * Math.pow(0.5 + 0.5 * Math.cos(an * 30 + 1.5 * vnoise(e * 2, an * 3, 1, sd)), 3) - 0.3); } return h;
+    },
+    trunk: c => { // cauliflower: a stout stalk forking out into the curd
+      const R = c.R; let w; if (c.m === 'T') { const r = Math.hypot(c.u, c.v), [a, i] = sect(c.th + 0.1 * Math.sin(3 * c.th), n + 2), t = r / R; w = Math.max(0.24 * R - r, (0.05 + 0.07 * t + 0.03 * hf(hash4(i, 1, 2, sd))) * R - Math.abs(r * Math.sin(a))); } else { const x = Math.abs(c.u) / R, y = c.v / c.H, sg = c.u > 0 ? 1 : 0; w = (0.24 * (1 - y / 0.95) - x) * R; for (let i = 0; i < 6; i++) { const y0 = 0.08 + 0.13 * i + 0.05 * sg, k = 0.95 + 0.16 * i, d = (x * k * R - (y - y0) * c.H - 0.05 * R * Math.sin(x * 5 + i)) / Math.hypot(1, k); if (x > 0) w = Math.max(w, (0.05 + 0.035 * hf(hash4(i, sg, 3, sd)) + 0.05 * x) * R - Math.abs(d)); } w = Math.max(w, (0.05 - x) * R); }
+      const e = Math.min(1, sstep(-1.5, 2.5, w) + sstep(rind + 3, rind, c.d)); c2(c.u, c.v, g, 0.8, sd + 4, o); return -0.045 * R * (1 - e) + 0.03 * R * puff(Math.max(0, w), 0.09 * R) + (0.25 + 0.75 * sstep(rind + 4, rind, c.d)) * 0.16 * g * dome(o) * (w > 0 ? sstep(3, 0, w) : 1) + flesh(c.u, c.v, 0.5);
+    },
+  }[T] || (() => 0);
+  const mm = p.inMm; return c => c.d <= 0 ? 0 : mm * K(c) * sstep(0, 0.5, c.d);
+}
+function openForm(p, NC, NR) {
+  const k = 1 / (1 - p.shrink / 100), T = p.splitT, B = bodyOf(p), O = B.O, bkey = bodyKey(p); if (GSC.k !== bkey) GSC = { k: bkey, w: gridSamples(B) }; const sk = skinOf(p, B, GSC.w, bkey), inn = insideOf(p);
+  const cross = T === 'cross', half = T === 'half', burst = T === 'burst', stem = !cross && !half && p.stemH > 0, dr = p.depthRatio || 1, psi = (p.splitDir || 0) * Math.PI / 180, cp = Math.cos(psi), sp = Math.sin(psi);
+  const N = NC * NR, X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N), S = new Float64Array(NR), TH = new Float64Array(N), SS = new Float64Array(N), face = new Uint8Array(N), OX = new Float64Array(N), OY = new Float64Array(N), OZ = new Float64Array(N), CX = new Float64Array(NR), CY = new Float64Array(NR);
+  const want = p.opening / 2, seatR = stem ? Math.min(p.stemD / 2 * (1 + Math.max(0, p.stemCollar || 0) / Math.max(4, p.stemD)) * 1.04, O.R * 0.7) : 0, zc0 = O.zLow, H = O.zTop - O.zLow;
+  let r0, rHole, s0, s1, zS, pole, sCrest = O.sCrest, m = 0, jr = NR, clamped;
+  if (cross) {
+    rHole = Math.min(want, O.R * 0.55); r0 = Math.max(4, rHole / 0.9); s0 = Math.min(0.35, firstS(O, r0)); const zc = O.zLow + clamp(p.splitAt, 0.2, 0.9) * H, wide = O.R * 0.9, tl = Math.min(Math.tan(clamp(p.splitTilt, 0, 40) * Math.PI / 180), Math.min(O.zTop - 0.03 * H - zc, zc - O.zLow - 0.12 * H) / wide), tt = Math.max(0, tl);
+    const hit = th => { let a = O.sLow, b = O.sCrest; for (let i = 0; i < 26; i++) { const c = (a + b) / 2, q = B.surf(th, c); q[1] - zc + tt * q[0] * Math.cos(th - psi) < 0 ? a = c : b = c; } return (a + b) / 2; }, sc = Array.from({ length: NC }, (_, i) => hit(i / NC * TAU)); let ms = 0, mr = 0; for (let i = 0; i < NC; i++) { ms += sc[i] / NC; mr += B.surf(i / NC * TAU, sc[i])[0] / NC; }
+    const Lb = (ms - s0) * O.Lt; jr = clamp(Math.round(NR * Lb / (Lb + mr)), 8, NR - 8); const bl = Math.max(2.5, r0 * 0.35) / O.Lt;
+    for (let i = 0; i < NC; i++) { const th = i / NC * TAU, c = Math.cos(th), s = Math.sin(th), E = B.surf(th, sc[i]); for (let j = 0; j < NR; j++) { const id = j * NC + i; TH[id] = th; if (j <= jr) { const ss = SS[id] = s0 + (sc[i] - s0) * j / jr, q0 = O.at(ss), q = B.surf(th, ss), w = sstep(0, bl * 2.2, ss - s0), rr = q0[0] + (q[0] - q0[0]) * w; X[id] = rr * c; Y[id] = rr * s; Z[id] = q0[1] + (q[1] - q0[1]) * w; } else { const t = (j - jr) / (NR - jr), r = E[0] * (1 - t); face[id] = 1; X[id] = r * c; Y[id] = r * s; Z[id] = zc - tt * r * Math.cos(th - psi); const h = inn({ m: 'T', u: X[id], v: Y[id], th, d: E[0] * t, R: mr, H }); OZ[id] = h; } } }
+    for (let j = 0; j < NR; j++) S[j] = j <= jr ? s0 + (ms - s0) * j / jr : ms + (1 - ms) * (j - jr) / (NR - jr); sCrest = S[jr]; pole = [0, 0, zc + inn({ m: 'T', u: 1e-6, v: 0, th: 0, d: mr, R: mr, H })]; zS = zc; s1 = 1; clamped = want > O.R * 0.55 + 0.01;
+    var plane = (id, x, y, z) => { const e = z - (zc - tt * (x * cp + y * sp)); return e > 0 || Math.floor(id / NC) === jr ? [x, y, z - e] : [x, y, z]; };
+  } else {
+    var BW; const w = half ? Math.PI / 2 : burst ? 0 : clamp(p.splitDeg, 20, 300) * Math.PI / 360, kap = Math.PI - w, a = half ? clamp(p.splitOff, 0, O.R * 0.6) : stem ? seatR + 2.5 : 0, tw = Math.tan(w);
+    // pour hole: moved back until it sits wholly in what is left
+    rHole = Math.min(want, O.R * (burst ? 0.55 : kap < 1.2 ? 0.2 : half ? 0.26 : 0.4)); r0 = Math.max(4, rHole / 0.9); const back = burst ? 0 : Math.max(0, (kap >= Math.PI / 2 ? r0 + 3 : (r0 + 3) / Math.sin(kap)) - a), sB = burst ? firstS(O, r0) : Math.min(O.sWide * 0.9, Math.max(firstS(O, Math.min(O.R * 0.93, back + r0 + 3)), firstS(O, r0))); clamped = want > rHole + 0.01;
+    s0 = burst ? Math.min(0.35, sB) : Math.max(0.001, sB - (r0 + back) / O.Lt * 0.7); s1 = stem ? Math.max(0.6, lastS(O, seatR)) : 1; zS = O.at(s1)[1]; const zH = Math.max(O.zLow, Math.min(O.at(sB)[1], O.zLow + 0.2 * H)) - 0, sBl = sB, bl = Math.max(2.5, r0 * 0.35) / O.Lt, tl2 = Math.max(2, seatR * 0.3) / O.Lt;
+    // burst: an uneven lens from low on the belly to the shoulder
+    const bc = clamp(p.splitAt, 0.2, 0.8), hl = clamp(p.splitLen, 0.15, 1) * 0.5, W = Math.min(p.splitMm / 2, O.R * 0.62), DP = Math.min(p.splitDeep, O.R * 0.5), rag = clamp(p.splitRag, 0, 1), sd = (p.seed || 1) * 13;
+    const lens = s => { const h = clamp((s - O.sLow) / (O.sCrest - O.sLow), 0, 1), y = (h - bc) / hl; return Math.abs(y) >= 1 || s < O.sLow || s > O.sCrest ? 0 : Math.pow(1 - y * y, 0.75) * (1 - 0.25 * y); }, wid = (s, sg) => { const l = lens(s), t = s * O.Lt; return l <= 0 ? 0 : W * l * (1 + rag * (0.5 * vnoise(t / 19, sg * 3.3, 1, sd) + 0.24 * vnoise(t / 7, sg * 5.1, 2, sd) + 0.06 * vnoise(t / 2.4, sg, 3, sd))); };
+    const share = burst ? clamp((2 * W + 1.6 * DP) / (TAU * O.R + 1.6 * DP), 0.12, 0.45) : 2 * 1.12 / (2 * 1.12 + 2 * kap); m = Math.round(NC * share / 2); const nA = NC - 2 * m;
+    const zA0 = O.at(firstS(O, Math.max(a, 0.5)))[1], sA1 = lastS(O, Math.max(a, 0.5)), zA1 = O.at(sA1)[1], sA0 = firstS(O, Math.max(a, 0.5)), eps = 0.03;
+    const zAx = s => { let u; if (s <= O.sLow) u = eps * clamp((s - sA0) / Math.max(1e-6, O.sLow - sA0), 0, 1); else if (s >= O.sCrest) u = 1 - eps + eps * clamp((s - O.sCrest) / Math.max(1e-6, sA1 - O.sCrest), 0, 1); else u = eps + (1 - 2 * eps) * clamp((O.at(s)[1] - O.zLow) / H, 0, 1); return zA0 + (zA1 - zA0) * u; }, eOf = s => 1 + 2.4 * Math.max(sstep(O.sLow + 0.12, O.sLow, s), sstep(O.sCrest - 0.12, O.sCrest, s));
+    const edge = (s, sg) => { const g = x => { const r = B.surf(psi + sg * x, s)[0], X1 = r * Math.cos(x), Y1 = r * Math.sin(x); return Math.atan2(Y1, X1 - a) - w; }; if (g(0) >= 0) return 0; let lo = 0, hi = Math.PI; for (let i = 0; i < 26; i++) { const c = (lo + hi) / 2; g(c) < 0 ? lo = c : hi = c; } return lo; };
+    const sh = burst ? 0.3 : w < 0.8 ? 0.1 + 0.18 * w / 0.8 : half ? 0.42 : 0.28 + 0.4 * (w - 0.8) / 1.8, thM = burst ? Math.min(0.5, W / O.R) * 0.5 : 0.06;
+    const rowE = []; BW = []; for (let j = 0; j < NR; j++) { const sr = s0 + (s1 - s0) * (stem ? j / (NR - 1) : j / NR), s = S[j] = burst ? sr : Math.max(sr, sB); BW.push(burst ? 1 : clamp((sr - s0) / (sB - s0), 0, 1)); rowE.push([1, -1].map(sg => { if (!burst) return edge(s, sg); const wd = wid(s, sg), r = B.surf(psi, s)[0]; return wd <= 0 ? 0 : Math.asin(clamp(wd / Math.max(r, 1), 0, 0.9)); })); }
+    const lat = q => q < 0.34 ? 1 - 0.26 * q / 0.34 : 0.74 * (1 - (q - 0.34) / 0.66);
+    const ringy = p.inK === 'layers' && half;
+    // outline of the cut face, for the distance to the skin
+    const EG = [0, 1].map(q => rowE.map((e, j) => { if (!(e[q] > 0)) return null; const sg = q ? -1 : 1, f = B.surf(psi + sg * e[q], S[j]); return [Math.hypot(f[0] * Math.cos(e[q]) - a, f[0] * Math.sin(e[q])), f[1]]; })), st = Math.max(1, Math.round(NR / 260)), wn = Math.ceil(NR * 0.16 / st);
+    for (let j = 0; j < NR; j++) {
+      const s = S[j], bw = burst ? sstep(0, bl * 2.2, s - s0) : BW[j], wt = stem ? sstep(0, tl2 * 2.2, s1 - s) : 1, q0 = O.at(s), zx = zAx(s), ex = eOf(s), cb = -back * (1 - bw); CX[j] = (cb - sh * q0[0] * (burst ? sstep(0, 0.12, s - s0) * wt : bw)) * cp; CY[j] = CX[j] / (cp || 1) * sp; const cR = cb - sh * q0[0] * (burst ? sstep(0, 0.12, s - s0) * wt : bw); CX[j] = cR * cp; CY[j] = cR * sp;
+      for (let i = 0; i < NC; i++) {
+        const id = j * NC + i, cut = i < m || i > NC - m, sg = i <= NC / 2 ? 1 : -1, qi = sg > 0 ? 0 : 1, E = rowE[j][qi], tc = Math.max(E, thM); let th, x, y, z;
+        const i1 = sg > 0 ? i : NC - i;
+        if (i1 < m) th = i1 / m * tc; else { const t2 = Math.max(rowE[j][1 - qi], thM), t = (i1 - m) / nA; th = tc + (TAU - tc - t2) * t; }
+        const q = B.surf(psi + sg * th, s), wA = burst ? Math.min(bw, wt) : wt, rr = q0[0] + (q[0] - q0[0]) * wA; x = rr * Math.cos(th); y = sg * rr * Math.sin(th); z = q0[1] + (q[1] - q0[1]) * wA; TH[id] = psi + sg * th; SS[id] = s;
+        if (cut && th < E - 1e-9) {
+          face[id] = 1; const t = 1 - th / E;
+          if (!burst) {
+            const e = B.surf(psi + sg * E, s), ex0 = e[0] * Math.cos(E), ey = sg * e[0] * Math.sin(E); x = ex0 + (a - ex0) * t; y = ey * (1 - t); z = e[1] + (zx - e[1]) * (1 - Math.pow(1 - t, ex));
+            const L = Math.hypot(ex0 - a, ey) * (1 - t), EE = EG[qi]; let d = 1e9, d2 = 1e9; const j0 = Math.round(j / st); for (let c = Math.max(0, j0 - wn) * st; c < Math.min(NR, (j0 + wn + 1) * st); c += st) { const g = EE[c], g2 = EE[Math.min(NR - 1, c + st)]; if (!g || !g2) continue; const ux = g2[0] - g[0], uz = g2[1] - g[1], f = clamp(((L - g[0]) * ux + (z - g[1]) * uz) / (ux * ux + uz * uz + 1e-9), 0, 1); const D = (L - g[0] - ux * f) ** 2 + (z - g[1] - uz * f) ** 2; if (D < d) d = D; if (ringy) { const h = EG[1 - qi][c], h2 = EG[1 - qi][Math.min(NR - 1, c + st)]; if (h && h2) { const vx = h2[0] - h[0], vz = h2[1] - h[1], f2 = clamp(((-L - h[0]) * vx + (z - h[1]) * vz) / (vx * vx + vz * vz + 1e-9), 0, 1), D2 = (-L - h[0] - vx * f2) ** 2 + (z - h[1] - vz * f2) ** 2; if (D2 < d2) d2 = D2; } } } d = Math.sqrt(d); if (ringy) { const kk = 0.13 * O.R; d = Math.max(0, -kk * Math.log(Math.exp(-d / kk) + Math.exp(-Math.sqrt(d2) / kk))); }
+            const fd = bw * wt * sstep(1, 6, z - O.zLow) * (stem ? sstep(0, tl2 * 5, s1 - s) : 1), h = fd * inn({ m: 'L', u: sg * (L + (half ? 0 : a)), v: z - O.zLow, th: 0, d, R: O.R, H }); OX[id] = h * cp; OY[id] = h * sp;
+          } else {
+            const ln = lens(s), r1 = B.surf(psi, s)[0], wd = r1 * Math.sin(E), y1 = wd * lat(t), Ws = Math.max(1, W * Math.pow(ln, 0.85)), a1 = Math.asin(clamp(y1 / r1, 0, 0.95)), q1 = B.surf(psi + sg * a1, s), wall = (wd - y1) * 3.2, bowl = DP * Math.pow(ln, 0.6) * (0.55 + 0.45 * Math.sqrt(Math.max(0, 1 - Math.min(1, y1 / (Ws * 1.25)) ** 2))), so = 2.2, dd = Math.max(0, -so * Math.log(Math.exp(-wall / so) + Math.exp(-bowl / so)) + so * Math.log(1 + Math.exp(-bowl / so)));
+            x = q1[0] * Math.cos(a1) - dd; y = sg * y1; z = q1[1]; const fl = sstep(-1, 5, wall - bowl) * sstep(0, 0.25, ln);
+            const h = fl * inn({ m: 'L', u: sg * y1, v: z - (O.zLow + (bc - hl) * H), th: 0, d: p.inRind + 0.6 + Math.max(0, wall - bowl) / 3.2, R: W * 1.2, H: 2 * hl * H }) + (1 - fl) * 0.5 * vnoise(y1 / 2, z / 2, dd / 3, sd + 8); OX[id] = h * cp; OY[id] = h * sp;
+          }
+        }
+        if (!burst && bw < 1) { const an = i1 / NC * TAU, hx = -back + r0 * Math.cos(an), hy = sg * r0 * Math.sin(an); x = hx + (x - hx) * bw; y = hy + (y - hy) * bw; z = zH + (z - zH) * bw; }
+        X[id] = x * cp - y * sp; Y[id] = (x * sp + y * cp) * (dr + (1 - dr) * (1 - wt)); Z[id] = z;
+      }
+    }
+    pole = [0, 0, O.at(1)[1]];
+    var plane = (id, x, y, z) => { // skin next to a cut stops at the cut
+      if (burst) return [x, y, z]; const i = id % NC, sg = i <= NC / 2 ? 1 : -1, i1 = sg > 0 ? i : NC - i, j = Math.floor(id / NC); if (!(rowE[j][sg > 0 ? 0 : 1] > 0)) return [x, y, z]; const u = x * cp + y * sp - a, v = sg * (-x * sp + y * cp), e = u * Math.sin(w) - v * Math.cos(w); if (i1 !== m && (e < 0 || v < 0 || i1 > m + nA * 0.2)) return [x, y, z]; return [x - e * (Math.sin(w) * cp + sg * Math.cos(w) * sp), y - e * (Math.sin(w) * sp - sg * Math.cos(w) * cp), z];
+    };
+    var lipOf = burst && p.splitLip > 0 ? id => { const i = id % NC, sg = i <= NC / 2 ? 1 : -1, i1 = sg > 0 ? i : NC - i, j = Math.floor(id / NC), E = rowE[j][sg > 0 ? 0 : 1]; if (!(E > 0) || i1 < m) return 0; const r = O.at(S[j])[0], l = lens(S[j]), d = Math.max(0, Math.abs(wrapPi(TH[id] - psi)) * r - W * l); return p.splitLip * Math.exp(-((d / Math.max(4, W * 0.55)) ** 2)) * sstep(0, 0.5, l); } : null;
+  }
+  const D = new Float32Array(N), nx = new Float32Array(N), ny = new Float32Array(N), nz = new Float32Array(N), bl = Math.max(2.5, r0 * 0.35) / O.Lt, tl = Math.max(2, seatR * 0.3) / O.Lt;
+  for (let j = 0; j < NR; j++) for (let i = 0; i < NC; i++) {
+    const id = j * NC + i, f = face[id]; let i1 = i + 1, i0 = i - 1, ja = Math.max(0, j - 1), jb = Math.min(NR - 1, j + 1); if (cross) { if (!f && jb > jr) jb = jr; } else if (!f) { if (i === m) i0 = i; if (i === NC - m) i1 = i; }
+    const a = j * NC + (i1 + NC) % NC, b = j * NC + (i0 + NC) % NC, c = jb * NC + i, d = ja * NC + i, ux = X[a] - X[b], uy = Y[a] - Y[b], uz = Z[a] - Z[b], vx = X[c] - X[d], vy = Y[c] - Y[d], vz = Z[c] - Z[d]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.hypot(x, y, z); if (l < 1e-9) { x = y = 0; z = 1; } else { x /= l; y /= l; z /= l; } nx[id] = x; ny[id] = y; nz[id] = z; if (f) continue;
+    const s = SS[id], fade = sstep(0, Math.max(bl * 2.4, 3 / O.Lt), s - s0) * (stem ? sstep(0, tl * 2 + 0.6 / O.Lt, s1 - s) : 1); if (fade > 0) { const th = TH[id], q = B.surf(th, s); D[id] = fade * sk(q[0] * Math.cos(th), q[0] * Math.sin(th), q[1], mod(th, TAU), s, q[0]); if (typeof lipOf === 'function') D[id] += lipOf(id); }
+  }
+  if (!stem && !cross) for (let j = NR - 1; j >= 0; j--) { const e = sstep(0, Math.min(6, O.R * 0.12), (1 - S[j]) * O.Lt); if (e >= 1) break; let a = 0, c = 0; for (let i = 0; i < NC; i++) if (!face[j * NC + i]) { a += D[j * NC + i]; c++; } a /= Math.max(1, c); for (let i = 0; i < NC; i++) { const id = j * NC + i; if (!face[id]) D[id] = a + (D[id] - a) * e; OX[id] *= e; OY[id] *= e; } if (j === NR - 1) pole[2] += a * 0.9; }
+  const ax = axisOf(p, O.zTop), F6 = () => new Float64Array(N), rho = F6(), phi = F6(), zo = F6(), rho0 = F6(), phi0 = F6(), zo0 = F6(), cx = new Float64Array(NR), cy = new Float64Array(NR), z = new Float64Array(NR), put = (x, y, zz) => { if (!ax) return [x, y, zz]; const q = ax(x, zz); return [q[0], y, q[1]]; };
+  let zmin = 1e9, zmax = -1e9;
+  for (let j = 0; j < NR; j++) {
+    let mz = 0; for (let i = 0; i < NC; i++) mz += Z[j * NC + i]; mz /= NC; const c = put(CX[j], CY[j], mz); cx[j] = c[0]; cy[j] = c[1]; z[j] = c[2]; let last = cross ? 0 : psi;
+    for (let i = 0; i < NC; i++) {
+      const id = j * NC + i; let dd = D[id]; const R1 = Math.hypot(X[id], Y[id]), iw = nx[id] * X[id] + ny[id] * Y[id]; if (iw * dd < 0) { const hr = Math.abs(iw * dd) / Math.max(1e-6, R1); if (hr > R1 * 0.45) dd *= R1 * 0.45 / hr; }
+      const b = put(X[id], Y[id], Z[id]); let e = face[id] ? [X[id] + OX[id], Y[id] + OY[id], Z[id] + OZ[id]] : plane(id, X[id] + nx[id] * dd, Y[id] + ny[id] * dd, Z[id] + nz[id] * dd); const q = put(...e);
+      rho0[id] = Math.hypot(b[0] - c[0], b[1] - c[1]); zo0[id] = b[2] - c[2]; phi0[id] = last = last + wrapPi(Math.atan2(b[1] - c[1], b[0] - c[0]) - last); rho[id] = Math.hypot(q[0] - c[0], q[1] - c[1]); phi[id] = last + wrapPi(Math.atan2(q[1] - c[1], q[0] - c[0]) - last); zo[id] = q[2] - c[2]; if (q[2] < zmin) zmin = q[2]; if (q[2] > zmax) zmax = q[2];
+    }
+  }
+  const pc = put(...(stem ? [0, 0, zS] : pole)); for (const A of [rho, rho0, zo, zo0, cx, cy, z]) for (let i = 0; i < A.length; i++) A[i] *= k; const lift = -zmin * k; for (let j = 0; j < NR; j++) z[j] += lift; let minR = Infinity; for (let i = 0; i < NC; i++) minR = Math.min(minR, rho[i]);
+  const f = { eng: 2, p, NC, NR, rho, phi, zo, rho0, phi0, zo0, cx, cy, z, k, H: (zmax - zmin) * k, Wh: O.R * k, S, sCrest, sLow: O.sLow, pole: [pc[0] * k, pc[1] * k, pc[2] * k + lift], tilt: ax ? ax(0, stem ? zS : pole[2])[2] : 0, seat: stem, seatR: seatR * k, baseMinR: minR, spareR: Math.min(want * k, minR * 0.92), spareClamped: clamped, spareH: Math.max(8, p.spareHeight), face };
+  if (!cross) f.cut = { m, psi, b0: burst ? -1 : BW.findIndex(v => v >= 1),  clam: half || !burst && p.splitDeg >= 150, half, burst }; if (f.pole[2] > f.H) f.H = f.pole[2]; return f;
+}
+// ---- parting lines of an opened form are kept as column positions, because its columns are not evenly spaced ----
+function rowAt(f, an, j, c) { const R = an && an.rm; if (!R || f.cut.b0 < 0) return j; const i = mod(c, f.NC), d = Math.min(i, f.NC - i) - f.cut.m, w = clamp(-d, 0, 1); if (!w) return j; const e = j <= R.jB ? (R.jB ? j / R.jB * R.b0 : j) : j >= R.jT ? R.t0 + (j - R.jT) / Math.max(1, f.NR - 1 - R.jT) * (f.NR - 1 - R.t0) : R.b0 + (j - R.jB) / (R.jT - R.jB) * (R.t0 - R.b0); return j + (e - j) * w; }
+function vAt(f, j, c, an) {
+  const { NC } = f; j = clamp(rowAt(f, an, j, c), 0, f.NR - 1); const i = Math.floor(c), t = c - i, j0 = Math.min(f.NR - 1, Math.floor(j)), u = j - j0, g = (r, q) => { const id = r * NC + mod(q, NC); return [f.cx[r] + f.rho[id] * Math.cos(f.phi[id]), f.cy[r] + f.rho[id] * Math.sin(f.phi[id]), f.z[r] + f.zo[id]]; }, mix = (a, b, w) => w < 1e-9 ? a : [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w], row = r => { const a = g(r, i); return t < 1e-9 ? a : mix(a, g(r, i + 1), t); };
+  const a = row(j0); return u < 1e-9 ? a : mix(a, row(j0 + 1), u);
+}
+const zone = (f, R, j, i) => { const fc = f.cut.b0 >= 0 && f.face[j * f.NC + i]; return j >= (fc ? R.t0 + (R.jT < f.NR ? 0 : 9) : R.jT) ? 1 : R.jB && j <= (fc ? R.b0 : R.jB) ? -1 : 0; }; // which way this spot leaves the plaster: 1 cap, -1 base, 0 side
+function phAt(f, j, c) { const { NC } = f, i = Math.floor(c), t = c - i, g = q => f.phi0[j * NC + mod(q, NC)] + Math.floor(q / NC) * TAU, a = g(i); return a + (g(i + 1) - a) * t; }
+function planCut(f, B, F0) {
+  const { NC, NR, S } = f, p = f.p, { m, psi, clam, half } = f.cut, dir = q => [Math.cos(q), Math.sin(q)], nn = B.N, w = B.w;
+  const jc = S.findIndex(s => s >= f.sCrest), jC = jc < 0 ? NR : jc, jl = Math.max(0, S.findIndex(s => s >= f.sLow)), mz = new Float64Array(NR); for (let j = 0; j < NR; j++) { let s = 0, c = 0; for (let i = m + 1; i < NC - m; i++) { s += nn[(j * NC + i) * 3 + 2]; c++; } mz[j] = s / c; }
+  let jT = jC; while (jT > NR * 0.4 && mz[jT - 1] > 0.62) jT--; if (jT > NR - 3) jT = NR; let jB = jl; while (jB < NR * 0.4 && mz[jB + 1] < -0.62) jB++; if (jB < 3) jB = 0;
+  const RM = jt => ({ jB, jT: jt, b0: jB ? Math.min(f.cut.b0, jB) : 0, t0: jt < NR ? NR - 3 : NR - 1 }), lockOf = (sc, ps, jt) => { const R0 = RM(jt); let l = 0, t = 0; const n = ps.length, D = ps.map(dir); for (let j = 0; j < NR; j += 2) { let q = 0; for (let i = 0; i < NC; i += 2) { const id = j * NC + i, o = id * 3; t += w[id]; let c; const zn = zone(f, R0, j, i), v = F0.N; if (zn > 0) c = v[o + 2]; else if (zn < 0) c = -v[o + 2]; else { q = partOf(sc[j], i, NC, n); c = v[o] * D[q][0] + v[o + 1] * D[q][1]; } if (c < -0.03) l += w[id]; } } return l / t * 100; };
+  const smooth = off => { const rad = Math.max(3, Math.round(NR * 0.025)); for (let it = 0; it < 2; it++) { const s = off.slice(); let a = 0; for (let e = -rad; e <= rad; e++) a += s[clamp(e, 0, NR - 1)]; for (let j = 0; j < NR; j++) { off[j] = a / (2 * rad + 1); a += s[clamp(j + rad + 1, 0, NR - 1)] - s[clamp(j - rad, 0, NR - 1)]; } } return off; };
+  const cand = [];
+  // n side parts, one of them facing the opening; each line may slide to where the surface turns away
+  const mk = n => { const sl = TAU / n, ps = Array.from({ length: n }, (_, q) => psi + q * sl), L = []; for (let q = 0; q < n; q++) { const A = dir(ps[(q + n - 1) % n]), C = dir(ps[q]), a0 = psi + (q - 0.5) * sl, off = new Float64Array(NR), win = p.seamMode === 'curved' ? Math.min(sl * 0.32, 0.6) : 0; for (let j = 0; j < NR; j++) { let lo = -1, hi = -1, near = 0, nd = 1e9; for (let i = m; i <= NC - m; i++) { const d = wrapPi(f.phi0[j * NC + i % NC] - a0); if (Math.abs(d) < nd) { nd = Math.abs(d); near = i; } if (Math.abs(d) <= win) { if (lo < 0) lo = i; hi = i; } } if (lo < 0 || !win) { off[j] = near; continue; } const c1 = i => { const o = (j * NC + i % NC) * 3; return nn[o] * A[0] + nn[o + 1] * A[1] < 0.04 ? 1 : 0; }, c2 = i => { const o = (j * NC + i % NC) * 3; return nn[o] * C[0] + nn[o + 1] * C[1] < 0.04 ? 1 : 0; }; let r = 0; for (let i = lo; i < hi; i++) r += c2(i); let l = 0, b = 1e9; for (let i = lo; i <= hi; i++) { const v = l + r + 0.03 * Math.abs(i - near); if (v < b) { b = v; off[j] = i; } if (i < hi) { l += c1(i); r -= c2(i); } } } L.push(q === 0 ? smooth(off).map(v => v - NC) : smooth(off)); } return { ps, sc: Array.from({ length: NR }, (_, j) => L.map(l => l[j])) }; };
+  const nmax = p.moldMode === 'fixed' ? clamp(Math.round(p.moldParts), 2, 8) : clamp(Math.round(p.moldMax), 2, 8), table = []; for (let n = p.moldMode === 'fixed' ? nmax : 2; n <= nmax; n++) { const c = mk(n); c.jT = jT; c.lock = lockOf(c.sc, c.ps, jT); cand.push(c); table.push({ N: n, phi0: psi - Math.PI / n, lock: c.lock }); }
+  if (clam && (p.moldMode !== 'fixed' || nmax === 2)) { // front and back, meeting where the surface turns; above the crest the front takes the whole hollow
+    const F = dir(psi), g = i => i, L = [1, -1].map(sg => { const off = new Float64Array(NR); for (let j = 0; j < NR; j++) { const e = i => { const o = (j * NC + mod(sg * i, NC)) * 3; return nn[o] * F[0] + nn[o + 1] * F[1]; }, h = NC >> 1; let r = 0; for (let i = m; i < h; i++) r += e(i) > 0.03 ? 1 : 0; let l = 0, b = 1e9, bo = m; for (let i = m; i <= h; i++) { const v = l + r + 0.002 * (i - m); if (v < b) { b = v; bo = i; } if (i < h) { l += e(i) < -0.03 ? 1 : 0; r -= e(i) > 0.03 ? 1 : 0; } } off[j] = bo; } return smooth(off); });
+    const sc = Array.from({ length: NR }, (_, j) => [-L[1][j], L[0][j]]), ps = [psi, psi + Math.PI]; for (const jt of jT < NR ? [NR, jT] : [NR]) { const c = { sc, ps, jT: jt, clam: true }; c.lock = lockOf(sc, ps, jt); cand.push(c); if (table[0] && table[0].N === 2) table[0].lock = Math.min(table[0].lock, c.lock); }
+  }
+  if (clam && nmax >= 3 && (p.moldMode !== 'fixed' || nmax === 3)) { // front, and the back in two
+    const F = dir(psi), h = NC >> 1, A3 = 2.3, L = [1, -1].map(sg => { const G = dir(psi + sg * A3), off = new Float64Array(NR); for (let j = 0; j < NR; j++) { const e = (i, V) => { const o = (j * NC + mod(sg * i, NC)) * 3; return nn[o] * V[0] + nn[o + 1] * V[1]; }; let r = 0; for (let i = m; i < h; i++) r += e(i, G) < 0.03 ? 1 : 0; let l = 0, b = 1e9, bo = m; for (let i = m; i <= h; i++) { const v = l + r + 0.002 * (i - m); if (v < b) { b = v; bo = i; } if (i < h) { l += e(i, F) < 0.03 ? 1 : 0; r -= e(i, G) < 0.03 ? 1 : 0; } } off[j] = bo; } return smooth(off); });
+    const sc = Array.from({ length: NR }, (_, j) => [-L[1][j], L[0][j], h]), ps = [psi, psi + A3, psi - A3]; for (const jt of jT < NR ? [NR, jT] : [NR]) { const c = { sc, ps, jT: jt, clam: true }; c.lock = lockOf(sc, ps, jt); cand.push(c); const t = table.find(q => q.N === 3); if (t) t.lock = Math.min(t.lock, c.lock); }
+  }
+  const cost = c => c.ps.length + (c.jT < NR ? 1 : 0), mn = Math.min(...cand.map(c => c.lock)), pk = cand.filter(c => c.lock <= mn + 0.8).sort((a, b) => cost(a) - cost(b) || a.lock - b.lock)[0], n = pk.ps.length;
+  const sig = pk.sc.map((r, j) => r.map(c => phAt(f, j, c))), an = { table, seams: { N: n, phi0: psi - Math.PI / n, psi: pk.ps, sig, sc: pk.sc }, jTop: pk.jT, jBot: jB, hasTop: pk.jT < NR, hasBot: jB > 0 }; an.rm = RM(pk.jT); if (!an.hasTop) an.rm.jT = NR - 1; an.zone = (j, i) => zone(f, RM(pk.jT), j, i); an.parts = n + (an.hasTop ? 1 : 0) + (an.hasBot ? 1 : 0); return an;
+}
+function partOf(sc, i, NC, n) { let c = i; if (c < sc[0]) c += NC; else if (c >= sc[0] + NC) c -= NC; let q = n - 1; for (let e = 1; e < n; e++) if (c < sc[e]) { q = e - 1; break; } return q; }
+
 // smallest spacing worth meshing for this design, fired mm
 function detail(p) {
   let g = 3; for (const q of ['k1', 'k2']) { const T = p[q], a = p[q + 'gap'] * Math.min(1, p[q + 'stretch'] || 1); if (T === 'none' || !p[q + 'mm']) continue; g = Math.min(g, T === 'leaves' ? 0.6 : T === 'florets' ? 0.55 : T === 'bracts' ? 0.6 : T === 'net' ? a * 0.05 : T === 'seeds' ? a * 0.06 : a * 0.07); }
   if (p.poreMm > 0) g = Math.min(g, p.poreGap * 0.24); if (p.dotMm > 0) g = Math.min(g, 0.45); if (p.grainMm > 0 || p.russet > 0) g = Math.min(g, 0.45); if (p.striaMm > 0) g = Math.min(g, 0.8); if (p.calyx >= 3) g = Math.min(g, 0.8); if (p.wrinkMm > 0) g = Math.min(g, 1);
+  if (isOpen(p)) g = Math.min(g, clamp(p.inSeed * 0.08, 0.35, 0.8));
   return clamp(g, 0.35, 1.6);
 }
 function dimsOf(p) { const O = profile(p); return [TAU * O.R, O.Lt]; }
@@ -2906,10 +3112,10 @@ function gridFor(p, h, cap) { // columns and rows for a vertex spacing of h mm, 
 }
 
 // ---------- the form ----------
-const bodyKey = p => ['prof', 'height', 'width', 'dipTop', 'dipTopW', 'dipBase', 'dipBaseW', 'lobeN', 'lobeMm', 'lobeSharp', 'lobeVar', 'lobeWaist', 'lobeTop', 'lobeBase', 'lobeSpin', 'lobeBias', 'cleftMm', 'cleftW', 'cleftDir', 'lop', 'seed', 'depthRatio'].map(k => JSON.stringify(p[k])).join();
+const bodyKey = p => ['prof', 'height', 'width', 'dipTop', 'dipTopW', 'dipBase', 'dipBaseW', 'lobeN', 'lobeMm', 'lobeSharp', 'lobeVar', 'lobeWaist', 'lobeTop', 'lobeBase', 'lobeSpin', 'lobeBias', 'cleftMm', 'cleftW', 'cleftDir', 'lop', 'seed', 'depthRatio'].map(k => JSON.stringify(p[k])).join() + (isOpen(p) ? 'o' : '');
 let GSC = { k: '', w: null };
 function buildForm(p0, NC, NR) {
-  const p = Object.assign({}, DEF, p0); if (p.kind === 'branch') return branchForm(p, NC, NR);
+  const p = Object.assign({}, DEF, p0); if (p.kind === 'branch') return branchForm(p, NC, NR); if (isOpen(p)) return openForm(p, NC, NR);
   const k = 1 / (1 - p.shrink / 100), B = bodyOf(p), O = B.O, bkey = bodyKey(p); if (GSC.k !== bkey) GSC = { k: bkey, w: gridSamples(B) }; const W = GSC.w, sk = skinOf(p, B, W, bkey);
   // pour hole at the base, stem seat at the top
   const want = p.opening / 2, maxHole = O.R * 0.55, rHole = Math.min(want, maxHole), r0 = Math.max(4, rHole / 0.9), stem = p.stemH > 0, seatR = stem ? Math.min(p.stemD / 2 * (1 + Math.max(0, p.stemCollar || 0) / Math.max(4, p.stemD)) * 1.04, O.R * 0.7) : 0;
@@ -2979,6 +3185,7 @@ function normals(f, base) { // unit normals of the rings (base: without skin)
 function analyze(f) {
   if (f.mesh) return branchAnalyze(f);
   const { NC, NR, phi } = f, p = f.p, B = normals(f, true), F = normals(f, false), sd = Math.sin(p.draft * Math.PI / 180);
+  if (f.cut) { const an = planCut(f, B, F); f.marks = p.seamMarks === false ? null : an.seams.sig[0].slice(); classify(f, an, F); an.before = an.lockPct; an.added = 0; return an; }
   const jc = f.S.findIndex(s => s >= f.sCrest), jC = jc < 0 ? NR : jc, jl = f.S.findIndex(s => s >= f.sLow), m = new Float64Array(NR); for (let j = 0; j < NR; j++) { let s = 0; for (let i = 0; i < NC; i++) s += B.N[(j * NC + i) * 3 + 2]; m[j] = s / NC; }
   let jTop = Math.min(NR, jC); while (jTop > NR * 0.4 && m[jTop - 1] > 0.62) jTop--; if (jTop > NR - 3) jTop = NR;
   let jBot = Math.max(0, jl); while (jBot < NR * 0.4 && m[jBot + 1] < -0.62) jBot++; if (jBot < 3) jBot = 0;
@@ -3004,11 +3211,11 @@ function analyze(f) {
   f.marks = p.seamMarks === false ? null : sig[0].slice(); classify(f, an, F); an.before = an.lockPct; an.added = 0; return an;
 }
 function classify(f, an, F) {
-  F = F || normals(f, false); const { NC, NR, phi } = f, { jTop, jBot, hasTop, hasBot } = an, { sig, psi, N: n } = an.seams, sd = Math.sin(f.p.draft * Math.PI / 180);
+  F = F || normals(f, false); const { NC, NR, phi } = f, { jTop, jBot, hasTop, hasBot } = an, { sig, psi, N: n, sc } = an.seams, sd = Math.sin(f.p.draft * Math.PI / 180);
   const state = new Uint8Array(NC * NR); let lock = 0, low = 0, tot = 0, fl = 0;
   for (let j = 0; j < NR; j++) for (let i = 0; i < NC; i++) {
-    const id = j * NC + i, x = F.N[id * 3], y = F.N[id * 3 + 1], zz = F.N[id * 3 + 2]; let c;
-    if (hasTop && j >= jTop) c = zz; else if (hasBot && j <= jBot) c = -zz; else { let a = mod(phi[id] - sig[j][0], TAU) + sig[j][0], q = n - 1; for (let e = 1; e < n; e++) if (a < sig[j][e]) { q = e - 1; break; } c = x * Math.cos(psi[q]) + y * Math.sin(psi[q]); }
+    const id = j * NC + i, x = F.N[id * 3], y = F.N[id * 3 + 1], zz = F.N[id * 3 + 2]; let c; const zn = an.zone ? an.zone(j, i) : 2;
+    if (zn < 2) { if (zn) c = zn * zz; else { const q = partOf(sc[j], i, NC, n); c = x * Math.cos(psi[q]) + y * Math.sin(psi[q]); } } else if (hasTop && j >= jTop) c = zz; else if (hasBot && j <= jBot) c = -zz; else { let a = mod(phi[id] - sig[j][0], TAU) + sig[j][0], q = n - 1; for (let e = 1; e < n; e++) if (a < sig[j][e]) { q = e - 1; break; } c = x * Math.cos(psi[q]) + y * Math.sin(psi[q]); }
     const w = F.w[id]; tot += w; if (c < -0.03) { state[id] = 2; lock += w; } else if (c < sd) { state[id] = 1; low += w; }
   }
   an.state = state; an.lockPct = lock / tot * 100; an.lowPct = low / tot * 100; return an;
@@ -3036,9 +3243,10 @@ function moldPieces(f, an, A = 48, step = 1) {
   const { Rc, zBot, zTop } = moldInfo(f, an), n = an.seams.N, jB = an.hasBot ? an.jBot : 0, jT = an.hasTop ? an.jTop : f.NR - 1, out = [], TA = A * n;
   const js = [jB]; for (let j = jB + step; j < jT; j += step) js.push(j); if (jT > jB) js.push(jT);
   const angs = j => { const s = an.seams.sig[Math.min(j, f.NR - 1)], o = []; for (let q = 0; q < n; q++) { const a = s[q], b = q + 1 < n ? s[q + 1] : s[0] + TAU; for (let i = 0; i < A; i++) o.push(a + (b - a) * i / A); } o.push(s[0] + TAU); return o; };
+  const sc = an.seams.sc, cols = j => { const s = sc[Math.min(j, f.NR - 1)], o = []; for (let q = 0; q < n; q++) { const a = s[q], b = q + 1 < n ? s[q + 1] : s[0] + f.NC; for (let i = 0; i < A; i++) o.push(a + (b - a) * i / A); } o.push(s[0] + f.NC); return o; };
   const lam = (c, a) => { const ce = c[0] * Math.cos(a) + c[1] * Math.sin(a); return -ce + Math.sqrt(Math.max(0, ce * ce - c[0] ** 2 - c[1] ** 2 + Rc * Rc)); };
   // each row: inner points on the form, outer points on the cottle at a height that only rises
-  const mk = (j, zo) => { const R = ring(f, j), c = [f.cx[j], f.cy[j]], a = angs(j), I = [], O = []; for (const t of a) { const q = R(t); I.push([c[0] + q[0] * Math.cos(t), c[1] + q[0] * Math.sin(t), q[1]]); const l = lam(c, t); O.push([c[0] + l * Math.cos(t), c[1] + l * Math.sin(t), zo]); } return { I, O }; };
+  const mk = (j, zo) => { if (sc) { const c = [f.cx[j], f.cy[j]], a = angs(j); return { I: cols(j).map(t => vAt(f, j, t, an)), O: a.map(t => { const l = lam(c, t); return [c[0] + l * Math.cos(t), c[1] + l * Math.sin(t), zo]; }) }; } const R = ring(f, j), c = [f.cx[j], f.cy[j]], a = angs(j), I = [], O = []; for (const t of a) { const q = R(t); I.push([c[0] + q[0] * Math.cos(t), c[1] + q[0] * Math.sin(t), q[1]]); const l = lam(c, t); O.push([c[0] + l * Math.cos(t), c[1] + l * Math.sin(t), zo]); } return { I, O }; };
   let zl = -1e9; const rows = js.map(j => { const q = f.z[j]; zl = Math.max(zl + 1e-3, clamp(q, zBot + 0.5, zTop - 1)); return mk(j, zl); });
   const c0 = [f.cx[0], f.cy[0]], a0 = angs(0), sp = z => ({ I: a0.map(a => { const r = FF.spareRad(f, a); return [c0[0] + r * Math.cos(a), c0[1] + r * Math.sin(a), z]; }), O: a0.map(a => { const l = lam(c0, a); return [c0[0] + l * Math.cos(a), c0[1] + l * Math.sin(a), Math.min(z, rows[0].O[0][2] - 0.2)]; }) });
   const cj = [f.pole[0], f.pole[1]], sT = an.seams.sig[f.NR - 1];
@@ -3072,8 +3280,8 @@ function moldPieces(f, an, A = 48, step = 1) {
 function seamLines(f, an) {
   if (f.mesh) return an.lines || [];
   const L = [], n = an.seams.N, jB = an.hasBot ? an.jBot : 0, jT = an.hasTop ? an.jTop : f.NR - 1, st = Math.max(1, Math.round(f.NR / 220)), at = (j, a) => { const id = j * f.NC + mod(Math.round(a / TAU * f.NC), f.NC); return [f.cx[j] + f.rho[id] * Math.cos(f.phi[id]), f.cy[j] + f.rho[id] * Math.sin(f.phi[id]), f.z[j] + f.zo[id]]; };
-  for (let q = 0; q < n; q++) { const l = []; if (!an.hasBot) { const s = an.seams.sig[0][q], r = FF.spareRad(f, s); l.push([f.cx[0] + r * Math.cos(s), f.cy[0] + r * Math.sin(s), -f.spareH]); } for (let j = jB; j <= jT; j += st) l.push(at(j, an.seams.sig[j][q])); L.push(l); }
-  for (const [on, j] of [[an.hasBot, jB], [an.hasTop, jT]]) if (on) { const l = []; for (let i = 0; i <= 180; i++) l.push(at(j, i / 180 * TAU)); L.push(l); }
+  for (let q = 0; q < n; q++) { const l = []; if (an.seams.sc) { for (let j = jB; j <= jT; j += st) l.push(vAt(f, Math.min(j, f.NR - 1), an.seams.sc[Math.min(j, f.NR - 1)][q], an)); L.push(l); continue; } if (!an.hasBot) { const s = an.seams.sig[0][q], r = FF.spareRad(f, s); l.push([f.cx[0] + r * Math.cos(s), f.cy[0] + r * Math.sin(s), -f.spareH]); } for (let j = jB; j <= jT; j += st) l.push(at(j, an.seams.sig[j][q])); L.push(l); }
+  for (const [on, j] of [[an.hasBot, jB], [an.hasTop, jT]]) if (on) { const l = []; for (let i = 0; i <= 180; i++) l.push(an.seams.sc ? vAt(f, Math.min(j, f.NR - 1), i / 180 * f.NC, an) : at(j, i / 180 * TAU)); L.push(l); }
   return L;
 }
 function bounds(f) { if (f.mesh) { const b = RZ.bounds({ positions: f.mesh.positions }); return b; } const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (let j = 0; j < f.NR; j++) for (let i = 0; i < f.NC; i++) { const id = j * f.NC + i, q = [f.cx[j] + f.rho[id] * Math.cos(f.phi[id]), f.cy[j] + f.rho[id] * Math.sin(f.phi[id]), f.z[j] + f.zo[id]]; for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], q[c]); mx[c] = Math.max(mx[c], q[c]); } } return { mn, mx }; }
@@ -3181,7 +3389,7 @@ function vary(parent, opt) {
   if (vs.size) { p.height = Math.round(clamp(p.height * (1 + 0.15 * a * J[31]), 40, 600)); p.width = Math.round(clamp(p.width * (1 + 0.12 * a * J[32]), 30, 450)); }
   const code = 'S' + opt.series + '-' + String(opt.index).padStart(2, '0'); p.name = (opt.baseName || parent.name) + ' · ' + code; p.variation = { code, series: opt.series, index: opt.index, strength: opt.strength, vary: vs, parent: opt.baseName || parent.name }; return p;
 }
-return { DEF, SKINS, ease, profile, bodyOf, buildForm, formMesh, analyze, moldInfo, moldPieces, seamLines, bounds, vary, detail, gridFor, rng, scatter, branchBody };
+return { DEF, SKINS, INSIDES, SPLITS, isOpen, ease, profile, bodyOf, buildForm, formMesh, analyze, moldInfo, moldPieces, seamLines, bounds, vary, detail, gridFor, rng, scatter, branchBody };
 })();
 
 // ===== Fructa 5 species: parents with real outlines, hybrids that inherit whole traits =====
@@ -3260,9 +3468,21 @@ const K = q => ['', 'gap', 'mm', 'point', 'stretch', 'var', 'rib', 'lo', 'hi', '
 const FINE = ['poreMm', 'poreGap', 'dotMm', 'dotGap', 'striaMm', 'striaN', 'russet', 'grainMm', 'wrinkMm', 'wrinkGap', 'scars', 'lumpMm', 'lumpGap'];
 const SKIN = [...K('k1'), ...K('k2'), 'leafN', 'leafRib', 'leafReach', 'leafStep', ...FINE];
 const BODY = ['kind', 'kindB', 'height', 'width', 'depthRatio', 'prof', 'lobeN', 'lobeMm', 'lobeSharp', 'lobeVar', 'lobeWaist', 'lobeTop', 'lobeBase', 'lobeSpin', 'lobeBias', 'cleftMm', 'cleftW', 'cleftDir', 'bendDeg', 'bendAt', 'lop', 'dents', 'dentMm', 'branchN', 'branchGirth', 'branchAngle', 'branchRings', 'branchFlat'];
-const MMK = ['height', 'width', 'dipTop', 'dipBase', 'lobeMm', 'lobeTop', 'lobeBase', 'cleftMm', 'cleftW', 'lumpMm', 'lumpGap', 'k1gap', 'k1mm', 'k2gap', 'k2mm', 'poreMm', 'poreGap', 'dotMm', 'dotGap', 'striaMm', 'grainMm', 'calyxLenMm', 'calyxMm', 'calyxCurl', 'dentMm', 'wrinkMm', 'wrinkGap', 'leafRib', 'leafStep'];
+const MMK = ['height', 'width', 'dipTop', 'dipBase', 'lobeMm', 'lobeTop', 'lobeBase', 'cleftMm', 'cleftW', 'lumpMm', 'lumpGap', 'k1gap', 'k1mm', 'k2gap', 'k2mm', 'poreMm', 'poreGap', 'dotMm', 'dotGap', 'striaMm', 'grainMm', 'calyxLenMm', 'calyxMm', 'calyxCurl', 'dentMm', 'wrinkMm', 'wrinkGap', 'leafRib', 'leafStep', 'inRind', 'inSeed', 'splitMm', 'splitDeep', 'splitLip', 'splitOff'];
 // rescale a whole design, skin included (life size, enlargements)
 function scale(p, f) { const q = JSON.parse(JSON.stringify(p)), r = (v, n) => +(+v).toFixed(n); for (const k of MMK) if (q[k]) q[k] = r(q[k] * f, k === 'height' || k === 'width' ? 0 : 2); if (q.stemH > 0) { q.stemH = Math.round(clamp(q.stemH * f, 8, 150)); for (const k of ['stemD', 'stemTipD', 'stemCollar']) q[k] = Math.round(q[k] * f); q.stemD = Math.max(8, q.stemD); q.stemTipD = Math.max(6, q.stemTipD); } return q; }
+// what is inside: kind, rind mm, seed or layer mm, number around, how open, height of the core, the opening that shows it best
+const IN = {
+  pumpkin: ['cavity', 9, 21, 5, .66, .5, 'wedge'], kabocha: ['cavity', 7, 17, 6, .6, .5, 'half'], butternut: ['cavity', 5, 13, 3, .68, .24, 'half'], bottleGourd: ['cavity', 6, 13, 5, .66, .27, 'half'], swanGourd: ['cavity', 6, 13, 5, .66, .22, 'half'], pattypan: ['cavity', 5, 12, 6, .55, .5, 'wedge'], acorn: ['cavity', 5, 14, 8, .55, .5, 'half'], bitterMelon: ['cavity', 9, 17, 3, .52, .5, 'half'], chayote: ['stone', 4, 8, 5, .27, .5, 'half'], cucumber: ['seedy', 4, 8.5, 3, .2, .5, 'cross'], cantaloupe: ['cavity', 5, 11, 3, .56, .5, 'wedge'],
+  apple: ['pips', 2, 6, 5, .4, .46, 'half'], pear: ['pips', 2, 6, 5, .4, .34, 'half'], peach: ['stone', 2.5, 6, 5, .42, .48, 'half'], plum: ['stone', 2, 6, 5, .4, .5, 'half'], pomegranate: ['arils', 5, 9.5, 6, .4, .5, 'burst'], persimmon: ['pips', 2.5, 6, 8, .4, .5, 'cross'], fig: ['fig', 4, 4.4, 6, .4, .4, 'burst'], quince: ['pips', 3, 6, 5, .4, .44, 'half'],
+  lemon: ['segments', 6, 3, 9, .3, .5, 'cross'], orange: ['segments', 5.5, 3, 10, .3, .5, 'cross'], yuzu: ['segments', 8, 3.4, 9, .3, .5, 'cross'], kaffirLime: ['segments', 6, 3, 10, .3, .5, 'cross'], pomelo: ['segments', 22, 4.4, 14, .3, .5, 'cross'], buddhasHand: ['flesh', 5, 4, 6, .3, .5, 'cross'],
+  lychee: ['stone', 4, 6, 5, .44, .48, 'burst'], durian: ['pods', 17, 62, 5, .4, .5, 'burst'], mangosteen: ['pods', 15, 60, 6, .4, .5, 'cross'], kiwano: ['arils', 7, 10, 3, .4, .5, 'half'], starfruit: ['pips', 1.6, 6, 5, .4, .5, 'cross'], pineapple: ['rays', 9, 6, 8, .17, .5, 'cross'], dragonFruit: ['seedy', 7, 5, 6, .05, .5, 'half'], cacao: ['pods', 13, 27, 5, .4, .5, 'half'],
+  ginger: ['flesh', 2, 4, 6, .3, .5, 'cross'], strawberry: ['rays', 1.6, 5, 8, .22, .5, 'half'], eggplant: ['seedy', 2.4, 7, 6, .25, .5, 'half'], pepper: ['chambers', 8, 5.4, 4, .5, .5, 'half'], chilli: ['chambers', 4.5, 5, 2, .5, .5, 'half'], tomato: ['locules', 8, 13, 7, .4, .5, 'cross'], artichoke: ['layers', 2, 10, 6, .45, .5, 'half'], cabbage: ['layers', 2, 9, 6, .82, .5, 'half'], savoy: ['layers', 2, 9, 6, .92, .5, 'half'], napa: ['layers', 2, 9, 6, .8, .5, 'half'], cauliflower: ['trunk', 9, 7, 8, .3, .5, 'half'], romanesco: ['trunk', 9, 7, 8, .3, .5, 'half'], garlic: ['pods', 4, 90, 9, .4, .5, 'cross'], onion: ['layers', 2, 9, 6, .12, .5, 'half'],
+  corn: ['cob', 15, 9.5, 14, .4, .5, 'cross'], asparagus: ['rays', 2, 5, 8, .4, .5, 'cross'], carrot: ['rays', 2, 5, 8, .42, .5, 'half'], potato: ['flesh', 2, 5, 6, .4, .5, 'half'], sweetPotato: ['rays', 2.5, 5, 8, .6, .5, 'cross'],
+};
+const favOpen = G => (IN[G.insideFrom && A[G.insideFrom] ? G.insideFrom : roles(G).body] || IN.potato)[6];
+// open a whole design one way or another: proportions follow its size; the opening faces the viewer, or sideways to a bent axis so the cut stays flat
+function opened(p, T, deep) { const s = Math.min(p.width, p.height * 1.3), q = { splitT: T, splitDir: T === 'half' && Math.abs(p.bendDeg) > 5 ? 270 : 318, splitDeg: 95, splitAt: T === 'cross' ? .52 : .52, splitTilt: 22, splitOff: 0, splitLen: .82, splitMm: +(s * (p.inK === 'pods' ? .52 : .42)).toFixed(1), splitDeep: +(s * .15).toFixed(1), splitLip: +(s * .016).toFixed(1), splitRag: .5 }; return q; }
 const sizeOf = p => Math.sqrt(p.height * p.width);
 const DEFX = FX.DEF, get = (k, q) => { const p = A[k].p; let v = p[q]; if (q === 'kind') v = p.kind || 'round'; if (q === 'kindB') v = p.kindB || ''; return v == null ? (DEFX[q] === undefined ? 0 : DEFX[q]) : JSON.parse(JSON.stringify(v)); };
 // which parent gives what: the strongest gives the body, the next the skin, the next the crown and stem (or as chosen)
@@ -3307,25 +3527,34 @@ function express(G) {
   for (const q of ['k1', 'k2']) { if (out[q] === 'rings' && R.skin !== R.body) out[q + 'mm'] = Math.min(out[q + 'mm'] * .6, out[q + 'gap'] * .09); out[q + 'gap'] = clamp(out[q + 'gap'], 2, 80); out[q + 'mm'] = clamp(out[q + 'mm'], 0, Math.min(40, out[q + 'gap'] * 1.25)); }
   const rd = { height: 0, width: 0, stemH: 0, stemD: 0, stemTipD: 0, stemCollar: 0, bendDeg: 0, lobeSpin: 0, striaN: 0, scars: 0, stemBend: 2 }; for (const k in out) if (typeof out[k] === 'number') out[k] = +out[k].toFixed(rd[k] ?? 2); out.prof = out.prof.map(q => q.map(v => +v.toFixed(3)));
   if (out.stemH > 0 && out.stemH < 8) out.stemH = 0;
-  out.stemDir = Math.floor(r() * 360); out.cleftDir = Math.floor(r() * 360); out.stemOval = 1; out.stemTilt = clamp(out.stemTilt || 0, 0, 30); out.seed = G.gseed || 1; return out;
+  out.stemDir = Math.floor(r() * 360); out.cleftDir = Math.floor(r() * 360); Object.assign(out, insideFor(G, R, out)); if (G.openAs && G.openAs !== 'none' && out.kind !== 'branch') Object.assign(out, opened(out, G.openAs)); out.stemOval = 1; out.stemTilt = clamp(out.stemTilt || 0, 0, 30); out.seed = G.gseed || 1; return out;
+}
+function insideFor(G, R, out) { // the inside comes from the body parent, or from any fruit you name, sized to this one
+  const k = G.insideFrom && A[G.insideFrom] ? G.insideFrom : R.body, I = IN[k], f = clamp(Math.sqrt(out.width * Math.min(out.height, out.width * 1.6) / (A[k].p.width * Math.min(A[k].p.height, A[k].p.width * 1.6))), .3, 2.5), m = G.mutation || 0, n = LGrng((G.gseed || 1) * 7 + 3), j = x => 1 + (n() * 2 - 1) * x * m;
+  return { inK: I[0], inMm: 1, inRind: +Math.min(I[1] * f, out.width * .16).toFixed(1), inSeed: +Math.max(1.5, I[2] * f * j(.4)).toFixed(1), inN: Math.max(2, Math.round(I[3] * j(.6))), inOpen: +clamp(I[4] * j(.4), .05, .95).toFixed(2), inAt: I[5] < .4 && out.height < out.width * 1.35 ? .48 : I[5] };
 }
 function LGrng(seed) { let s = Math.floor(Math.abs(seed) * 9973 + 1) % 2147483646 + 1; return () => (s = s * 16807 % 2147483647) / 2147483647; }
 // ---- names ----
-const EPI = { ribs: ['costata', 'sulcata', 'multicostata'], ridges: ['angulata', 'stellata', 'carinata'], branch: ['digitata', 'ramosa', 'manuformis'], bracts: ['imbricata', 'squamosa', 'strobilina'], spikes: ['echinata', 'spinosa', 'horrida'], horns: ['cornuta', 'armata'], beads: ['verrucosa', 'tuberculata', 'granulosa'], warts: ['verrucosa', 'papillosa'], plates: ['tessellata', 'crocodilina'], eyes: ['ocellata', 'ananassa'], kernels: ['zeana', 'dentata'], net: ['reticulata', 'cancellata', 'retiformis'], seeds: ['fragiformis', 'seminata'], rings: ['annulata', 'zonata'], pits: ['lacunosa', 'foveolata'], leaves: ['foliosa', 'capitata', 'involuta'], calyx: ['coronaria', 'sepalosa'], pores: ['aurantia', 'porosa', 'citrina'], cleft: ['fissa', 'bilobata'], bend: ['cygnea', 'nutans', 'falcata'], twist: ['tortilis', 'spiralis', 'contorta'], tall: ['elongata', 'turrita'], flat: ['depressa', 'lenticularis'], smooth: ['glabra', 'laevis', 'lunaris'], abstract: ['lapidea', 'somnians', 'fantasma'] };
-const ADJ = { ribs: 'Ribbed', ridges: 'Star', branch: 'Branching', bracts: 'Scaled', spikes: 'Thorned', horns: 'Horned', beads: 'Pebbled', warts: 'Warted', plates: 'Plated', eyes: 'Eyed', kernels: 'Beaded', net: 'Netted', seeds: 'Seeded', rings: 'Ringed', pits: 'Pitted', leaves: 'Leafy', calyx: 'Crowned', pores: 'Dimpled', cleft: 'Cleft', bend: 'Swan', twist: 'Twisted', tall: 'Tall', flat: 'Flat', smooth: 'Moon', abstract: 'Dream' };
-function traits(p, G) { const s = [['branch', p.kind === 'branch' ? 1.6 : 0], [p.lobeSharp < 0 ? 'ridges' : 'ribs', p.lobeN ? Math.abs(p.lobeMm) / p.width * 9 : 0], ['cleft', p.cleftMm / 12], ['bend', Math.abs(p.bendDeg) / 38], ['twist', Math.abs(p.lobeSpin) / 110], ['tall', p.height / p.width > 2 ? .9 : 0], ['flat', p.height / p.width < .65 ? .9 : 0], ['calyx', p.calyx ? p.calyxMm / 6 : 0], ['pores', p.poreMm * 1.8], ['abstract', (G.abstraction || 0) * 1.4], ['smooth', .3]]; for (const q of ['k1', 'k2']) if (p[q] !== 'none') s.push([p[q], p[q] === 'leaves' ? 1.5 : .5 + 2 * p[q + 'mm'] / Math.max(3, p[q + 'gap'])]); return s.sort((a, b) => b[1] - a[1]); }
+const EPI = { open: ['dehiscens', 'hians', 'aperta', 'patens'], ribs: ['costata', 'sulcata', 'multicostata'], ridges: ['angulata', 'stellata', 'carinata'], branch: ['digitata', 'ramosa', 'manuformis'], bracts: ['imbricata', 'squamosa', 'strobilina'], spikes: ['echinata', 'spinosa', 'horrida'], horns: ['cornuta', 'armata'], beads: ['verrucosa', 'tuberculata', 'granulosa'], warts: ['verrucosa', 'papillosa'], plates: ['tessellata', 'crocodilina'], eyes: ['ocellata', 'ananassa'], kernels: ['zeana', 'dentata'], net: ['reticulata', 'cancellata', 'retiformis'], seeds: ['fragiformis', 'seminata'], rings: ['annulata', 'zonata'], pits: ['lacunosa', 'foveolata'], leaves: ['foliosa', 'capitata', 'involuta'], calyx: ['coronaria', 'sepalosa'], pores: ['aurantia', 'porosa', 'citrina'], cleft: ['fissa', 'bilobata'], bend: ['cygnea', 'nutans', 'falcata'], twist: ['tortilis', 'spiralis', 'contorta'], tall: ['elongata', 'turrita'], flat: ['depressa', 'lenticularis'], smooth: ['glabra', 'laevis', 'lunaris'], abstract: ['lapidea', 'somnians', 'fantasma'] };
+const ADJ = { open: 'Open', ribs: 'Ribbed', ridges: 'Star', branch: 'Branching', bracts: 'Scaled', spikes: 'Thorned', horns: 'Horned', beads: 'Pebbled', warts: 'Warted', plates: 'Plated', eyes: 'Eyed', kernels: 'Beaded', net: 'Netted', seeds: 'Seeded', rings: 'Ringed', pits: 'Pitted', leaves: 'Leafy', calyx: 'Crowned', pores: 'Dimpled', cleft: 'Cleft', bend: 'Swan', twist: 'Twisted', tall: 'Tall', flat: 'Flat', smooth: 'Moon', abstract: 'Dream' };
+function traits(p, G) { const s = [['open', FX.isOpen(p) ? 9 : 0], ['branch', p.kind === 'branch' ? 1.6 : 0], [p.lobeSharp < 0 ? 'ridges' : 'ribs', p.lobeN ? Math.abs(p.lobeMm) / p.width * 9 : 0], ['cleft', p.cleftMm / 12], ['bend', Math.abs(p.bendDeg) / 38], ['twist', Math.abs(p.lobeSpin) / 110], ['tall', p.height / p.width > 2 ? .9 : 0], ['flat', p.height / p.width < .65 ? .9 : 0], ['calyx', p.calyx ? p.calyxMm / 6 : 0], ['pores', p.poreMm * 1.8], ['abstract', (G.abstraction || 0) * 1.4], ['smooth', .3]]; for (const q of ['k1', 'k2']) if (p[q] !== 'none') s.push([p[q], p[q] === 'leaves' ? 1.5 : .5 + 2 * p[q + 'mm'] / Math.max(3, p[q + 'gap'])]); return s.sort((a, b) => b[1] - a[1]); }
 function name(G, p) {
   const R = roles(G), a0 = A[R.body], a1 = R.skin !== R.body ? A[R.skin] : R.top !== R.body ? A[R.top] : null, r = LGrng((G.gseed || 1) * 13 + R.par.length), t = traits(p, G)[0][0], e = EPI[t] || EPI.smooth; let g = a0.g[0] + (a1 ? a1.g[1] : a0.g[1]); g = g[0].toUpperCase() + g.slice(1).toLowerCase();
-  if (R.par.length === 1 && !(G.mutation > .3) && !(G.abstraction > .3)) return { latin: g + ' ' + e[Math.floor(r() * e.length)], common: a0.label };
+  if (R.par.length === 1 && !(G.mutation > .3) && !(G.abstraction > .3)) return { latin: g + ' ' + e[Math.floor(r() * e.length)], common: (FX.isOpen(p) ? { burst: 'Burst ', half: 'Half ', wedge: 'Cut ', cross: 'Sliced ' }[p.splitT] + a0.label.toLowerCase() : a0.label) };
   return { latin: g + ' ' + e[Math.floor(r() * e.length)], common: (ADJ[t] || 'Moon') + ' ' + (a1 && a1.noun !== a0.noun ? a1.noun + '-' : '') + a0.noun };
 }
-function randomGenome(rand = Math.random, mode) {
+function randomGenome(rand = Math.random, mode) { // mode: 'replica', 'open' (always opened), 'openReal'
+  if (mode === 'open' || mode === 'openReal') {
+    let G; do G = randomGenome(rand, mode === 'open' ? undefined : 'replica'); while (A[roles(G).body].p.kind === 'branch');
+    const ks = Object.keys(A).filter(k => A[k].p.kind !== 'branch' && IN[k][0] !== 'flesh'); if (mode === 'open') { const u = rand(), v = rand(); if (u < .45) G.insideFrom = ks[Math.floor(v * ks.length)]; else if (u < .75 && G.parents[1] && A[G.parents[1].k].p.kind !== 'branch') G.insideFrom = G.parents[1].k; G.abstraction = +(G.abstraction * .6).toFixed(2); }
+    G.openAs = rand() < .5 ? favOpen(G) : ['burst', 'half', 'wedge', 'cross', 'burst'][Math.floor(rand() * 5)]; return G;
+  }
   const keys = Object.keys(A), pk = () => keys[Math.floor(rand() * keys.length)];
   if (mode === 'replica') return { parents: [{ k: pk(), w: 1 }], abstraction: 0, mutation: +(rand() * .12).toFixed(2), gseed: 1 + Math.floor(rand() * 998) };
   const n = rand() < .12 ? 1 : rand() < .7 ? 2 : 3, parents = []; while (parents.length < n) { const k = pk(); if (!parents.some(x => x.k === k)) parents.push({ k, w: +(0.35 + rand() * 0.65).toFixed(2) }); }
   return { parents, abstraction: +(Math.pow(rand(), 1.8) * .7).toFixed(2), mutation: +(.1 + rand() * .5).toFixed(2), gseed: 1 + Math.floor(rand() * 998) };
 }
-return { A, GROUPS, express, name, randomGenome, roles, scale, sizeOf, MMK };
+return { A, IN, opened, favOpen, insideFor, GROUPS, express, name, randomGenome, roles, scale, sizeOf, MMK };
 })();
 
 // ===== one front door for both builders: FC.* works for older designs (no eng) and for the new forms (eng 2) =====
@@ -3345,7 +3574,7 @@ const jobs = {
   quick({ p, n }) { return { f: slimF(build(p, p.kind === 'branch' ? 8000 : n)) }; },
   full({ p, n }) { const f = build(p, p.kind === 'branch' ? 60000 : n), an = plan(f), m0 = FX.formMesh(f), m = f.mesh ? { ...m0, positions: m0.positions.slice(), indices: m0.indices.slice() } : m0; last = { f, an }; return { f: slimF(f, m), an: slimA(f, an, m) }; },
   pieces({ A, step }) { return last ? piecesOf(last.f, last.an, A, step) : []; },
-  make({ p, res, mold }) { const f = FX.buildForm(p, ...gridOf(p, res)), an = plan(f), m = FX.formMesh(f); return { f: slimF(f, m), an: slimA(f, an, m), pieces: mold ? piecesOf(f, an, Math.max(24, Math.ceil((f.NC || 300) / an.seams.N) + 4), 1) : null }; },
+  make({ p, res, mold }) { const f = FX.buildForm(p, ...gridOf(p, res)), an = plan(f), m = FX.formMesh(f); return { f: slimF(f, m), an: slimA(f, an, m), pieces: mold ? piecesOf(f, an, f.cut ? Math.ceil(f.NC * (an.seams.N === 2 ? 0.75 : 1.3 / an.seams.N)) : Math.max(24, Math.ceil((f.NC || 300) / an.seams.N) + 4), 1) : null }; },
 };
 function gridOf(p, res) { const r = RES[res] || RES.std; return p.kind === 'branch' ? [r[2], 0] : FX.gridFor(p, r[0], r[1]); }
 const pack = p => { const q = {}; for (const k in p) if (p[k] !== undefined) q[k] = p[k]; return JSON.parse(JSON.stringify(q)); };
@@ -3458,6 +3687,8 @@ const n1 = v => Math.abs(v) >= 10 ? Math.round(v * 10) / 10 : Math.round(v * 100
 const lay = q => [[q + 'gap', 'Every', 2, 80, .1, v => n1(v) + ' mm'], [q + 'mm', 'Height', 0, 40, .05, mmOr('flat')], [q + 'point', 'Shape', 0, 1, .01, v => v < .3 ? 'soft' : v < .7 ? 'medium' : 'pointed'], [q + 'stretch', 'Stretch', .5, 3, .01, v => v < .95 ? 'wide' : v > 1.05 ? 'tall ' + v.toFixed(1) + '×' : 'even'],
   [q + 'var', 'Irregular', 0, 1, .01, pct], [q + 'rib', 'Follows the ribs', -1, 1, .01, v => v > .05 ? 'on ribs' : v < -.05 ? 'in grooves' : 'all over'], [q + 'lo', 'From', 0, .95, .01, v => pct(v) + ' up'], [q + 'hi', 'To', .05, 1, .01, v => pct(v) + ' up'], [q + 'fade', 'Edge', .01, .5, .01, v => v < .06 ? 'sharp' : v < .2 ? 'soft' : 'gradual']];
 const SL2 = {
+  open: [['splitDir', 'Facing', 0, 359, 1, v => v + '°'], ['splitDeg', 'Wedge removed', 30, 270, 5, v => v + '°'], ['splitAt', 'Height', .2, .9, .01, pct], ['splitTilt', 'Slant', 0, 40, 1, v => v ? v + '°' : 'level'], ['splitOff', 'Off centre', 0, 80, .5, v => v ? n1(v) + ' mm' : 'through the core'], ['splitLen', 'Crack length', .2, 1, .01, pct], ['splitMm', 'Crack width', 8, 200, 1, v => n1(v) + ' mm'], ['splitDeep', 'Crack depth', 3, 80, .5, v => n1(v) + ' mm'], ['splitLip', 'Rind curls out', 0, 15, .1, mmOr('no')], ['splitRag', 'Torn edge', 0, 1, .01, v => v ? pct(v) : 'clean']],
+  inside: [['inMm', 'Relief', 0, 2, .01, pct], ['inRind', 'Rind', .5, 45, .1, v => n1(v) + ' mm'], ['inSeed', 'Seeds / layers', 1.5, 90, .1, v => n1(v) + ' mm'], ['inN', 'Segments', 2, 20, 1, v => v], ['inOpen', 'Core size', .05, .95, .01, pct], ['inAt', 'Core height', .15, .85, .01, pct]],
   hollow: [['dipTop', 'Stem hollow', -30, 60, .5, v => v ? (v > 0 ? '+' : '') + n1(v) + ' mm' : 'as drawn'], ['dipTopW', 'Hollow width', .1, 1, .01, pct], ['dipBase', 'Blossom hollow', -30, 50, .5, v => v ? (v > 0 ? '+' : '') + n1(v) + ' mm' : 'as drawn'], ['dipBaseW', 'Hollow width', .1, 1, .01, pct]],
   axis: [['bendDeg', 'Bend', -78, 78, 1, v => v ? v + '°' : 'straight'], ['bendAt', 'Bend where', 0, 1, .01, v => v < .15 ? 'all along' : v > .8 ? 'at the neck' : 'upper part'], ['lop', 'Lopsided', 0, .2, .005, v => v ? Math.round(v * 500) + '%' : 'even'], ['lumpMm', 'Uneven growth', 0, 12, .1, mmOr('none')], ['lumpGap', 'Swellings every', 10, 120, 1, v => n1(v) + ' mm']],
   lobes: [['lobeN', 'Ribs / lobes', 0, 30, 1, v => v || 'none'], ['lobeMm', 'Depth', 0, 60, .5, mmOr('flat')], ['lobeSharp', 'Shape', -1, 1, .05, v => v < -.15 ? 'ridges' : v > .15 ? 'creases' : 'waves'], ['lobeVar', 'Uneven', 0, 1, .01, pct], ['lobeTop', 'Shoulders rise', 0, 40, .5, mmOr('none')], ['lobeBase', 'Feet', 0, 30, .5, mmOr('none')], ['lobeBias', 'Strongest', -1, 1, .05, v => v < -.2 ? 'at the base' : v > .2 ? 'at the top' : 'evenly'], ['lobeWaist', 'Fade at waist', 0, 1, .01, v => v ? pct(v) : 'no'], ['lobeSpin', 'Twist', -360, 360, 1, v => v + '°'],
@@ -3484,6 +3715,16 @@ for (const q of ['k1', 'k2']) {
   const el = $('#sel-' + q); el.innerHTML = Object.entries(FX.SKINS).filter(([n]) => q === 'k1' || n !== 'leaves').map(([n, l]) => `<option value="${n}">${l}</option>`).join('');
   el.addEventListener('change', () => { const was = P[q]; P[q] = el.value; const S = START[P[q]]; if (S && was !== P[q]) { const f = Math.min(1.6, Math.max(.45, Math.sqrt(P.width * P.height) / 170)); P[q + 'gap'] = +(S[0] * f).toFixed(1); P[q + 'mm'] = +(S[1] * f).toFixed(2); P[q + 'point'] = S[2]; P[q + 'stretch'] = 1; P[q + 'rib'] = 0; } syncUI(); change(q); pushHistory(); });
 }
+// opening a fruit: whole, burst, halved, a wedge out, or cut across
+const OPEN_FOR = { splitDeg: ['wedge'], splitAt: ['burst', 'cross'], splitTilt: ['cross'], splitOff: ['half'], splitLen: ['burst'], splitMm: ['burst'], splitDeep: ['burst'], splitLip: ['burst'], splitRag: ['burst'] }, USES = { inSeed: k => !['flesh', 'pips', 'stone', 'rays'].includes(k), inN: k => ['pips', 'segments', 'arils', 'cavity', 'chambers', 'locules', 'pods', 'trunk'].includes(k), inOpen: k => ['stone', 'fig', 'cavity', 'layers', 'rays', 'seedy'].includes(k), inAt: k => ['pips', 'stone', 'fig', 'cavity'].includes(k) };
+$('#openT').innerHTML = Object.entries(FX.SPLITS).map(([k, l]) => `<button class="chip" data-v="${k}">${l}</button>`).join('');
+$('#sel-inside').innerHTML = Object.entries(SX.A).filter(([k]) => SX.A[k].p.kind !== 'branch').map(([k, a]) => [k, a.label]).sort((a, b) => a[1].localeCompare(b[1])).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+const autoName = (G, was, now) => { const a = SX.name(G, was); if (P.name === a.latin) { const b = SX.name(G, now); P.name = b.latin; P.common = b.common; } };
+document.querySelectorAll('#openT button').forEach(b => b.addEventListener('click', () => {
+  const T = b.dataset.v; if (T === (P.splitT || 'none')) return; const G = P.genome, was = { ...P }; if (G) { if (T === 'none') delete G.openAs; else G.openAs = T; }
+  if (T === 'none') P.splitT = 'none'; else { if (!FX.isOpen(was) && G && P.inK === 'flesh') Object.assign(P, SX.insideFor(G, SX.roles(G), P)); Object.assign(P, SX.opened(P, T)); } if (G) autoName(G, was, P); pushHistory(); syncUI(); change('all');
+}));
+$('#sel-inside').addEventListener('change', e => { const G = P.genome || (P.genome = { parents: [{ k: 'pumpkin', w: 1 }], gseed: 1 }); G.insideFrom = e.target.value; Object.assign(P, SX.insideFor(G, SX.roles(G), P)); pushHistory(); syncUI(); change('all'); });
 function syncTools() {
   const on = is2(), br = on && P.kind === 'branch'; document.body.classList.toggle('eng2', on);
   if (!on) return;
@@ -3493,6 +3734,10 @@ function syncTools() {
   const g = (k, off) => { const r = $('#r2-' + k); if (r) r.classList.toggle('irr-off', off); };
   for (const k of ['lobeMm', 'lobeSharp', 'lobeVar', 'lobeTop', 'lobeBase', 'lobeBias', 'lobeWaist', 'lobeSpin']) g(k, !P.lobeN); for (const k of ['cleftW', 'cleftDir']) g(k, !P.cleftMm); g('poreGap', !P.poreMm); g('dotGap', !P.dotMm); g('striaN', !P.striaMm); g('dentMm', !P.dents); g('wrinkGap', !P.wrinkMm);
   $('#ease').checked = P.ease !== false; $('#stemBox').hidden = br; $('#calyxBox').hidden = br;
+  const T = P.splitT || 'none', open = FX.isOpen(P); document.querySelectorAll('#openT button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === T)); $('#openBox').hidden = !open;
+  for (const [k, L] of Object.entries(OPEN_FOR)) $('#r2-' + k).hidden = !L.includes(T); for (const [k, u] of Object.entries(USES)) $('#r2-' + k).hidden = !u(P.inK); $('#r2-inAt').hidden = !USES.inAt(P.inK) || T !== 'half' && T !== 'wedge';
+  const G0 = P.genome; $('#sel-inside').value = G0 ? G0.insideFrom || SX.roles(G0).body : ''; $('#openNote').textContent = T === 'half' || T === 'cross' ? 'This cut takes the stem away.' : T === 'burst' ? 'Turn the crack with Facing. Its torn edges follow the way the mold opens.' : 'The stem stays on.';
+  $('#stemBox').hidden = br || T === 'half' || T === 'cross'; if (T === 'cross') $('#calyxBox').hidden = true;
   const life = lifeOf(); $('#lifeBtn').hidden = !life; if (life) $('#lifeBtn').textContent = `Life size (${life} mm)`;
 }
 // ---------- whole-design scaling: form, skin and stem together ----------
@@ -3620,6 +3865,7 @@ function syncSpecies() {
 }
 $('#invent').addEventListener('click', () => setGenome(SX.randomGenome(rnd)));
 $('#replica').addEventListener('click', () => setGenome(SX.randomGenome(rnd, 'replica')));
+$('#openOne').addEventListener('click', () => setGenome(SX.randomGenome(rnd, rnd() < .4 ? 'openReal' : 'open')));
 // discover: six random inventions as thumbnails
 let DISC = [];
 const discover = mode => {
@@ -3635,7 +3881,7 @@ const discover = mode => {
   });
   fillCards(g, DISC.map(d => d.p), true);
 };
-$('#discover').addEventListener('click', () => discover()); $('#discoverReal').addEventListener('click', () => discover('replica'));
+$('#discover').addEventListener('click', () => discover()); $('#discoverReal').addEventListener('click', () => discover('replica')); $('#discoverOpen').addEventListener('click', () => discover('open'));
 
 $('#stemSep').addEventListener('change', e => { P.stemSep = e.target.checked; syncUI(); change('stemSep'); pushHistory(); });
 
@@ -3799,7 +4045,7 @@ function runAnalysis() {
   }, 10);
 }
 let stemForm = null, stemAn = null, stemMesh = null, stemMoldGroup = null;
-const hasStem = p => p.stemH > 0 && (p.eng === 2 ? p.kind !== 'branch' : p.stemSep !== false), stemOn = () => hasStem(P);
+const hasStem = p => p.stemH > 0 && (p.eng === 2 ? p.kind !== 'branch' && p.splitT !== 'half' && p.splitT !== 'cross' : p.stemSep !== false), stemOn = () => hasStem(P);
 const stemAt = (m, f, lift = 0) => { const t = f.eng === 2 ? f.tilt || 0 : 0; m.position.set(f.pole[0] + Math.sin(t) * lift, f.pole[1], (f.eng === 2 ? f.pole[2] : f.H) + Math.cos(t) * lift); m.rotation.y = t; };
 function buildStem(analyze) {
   if (!stemOn()) { stemForm = stemAn = null; return; }
