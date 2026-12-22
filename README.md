@@ -1,9 +1,12 @@
 # Fructa Studio
 
-A browser-based generator for imaginary fruits and vegetables for slip casting, with invented species names, separate stems and mold planning.
+A browser-based studio for real and imaginary fruits and vegetables, made for slip casting. One page, two sides that share the same fruit:
+
+- **Shape and print**: 52 real species, crosses and inventions, moments of life, openings, work by hand, plaster mold planning, print cost and files for 3D printing.
+- **Pomona**: photoreal pictures of the same fruit with chosen colours and taste, as a studio shot, a botanical plate or a Dutch still life, with its fictional botanical text and the finished porcelain sculpture beside it.
 
 Made by Jeremie Thircuir for jade porcelain work in Jingdezhen.
 
-Open `index.html` in a recent desktop browser, or visit the live site. Everything runs in the page; designs are saved in your browser and exports download as a .zip.
+Open `index.html` in a recent desktop browser with an internet connection. Everything runs in the page; designs are saved in your browser and exports download to your computer. The "Ask Claude" text button only works when the page is open on claude.ai.
 
 Copyright © 2026 Jeremie Thircuir. All rights reserved. See [LICENSE](LICENSE).
