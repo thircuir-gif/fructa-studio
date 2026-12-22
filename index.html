@@ -92,7 +92,7 @@ tr.pick td{color:var(--jade);font-weight:700}
 .vcard .ph{display:grid;place-items:center;aspect-ratio:4/5;color:#a19b91;font-size:12px}
 .stage{position:relative;background:var(--stage);overflow:hidden}
 #view{position:absolute;inset:0;width:100%;height:100%;display:block}
-.hud{position:absolute;left:14px;top:12px;right:14px;display:flex;justify-content:space-between;gap:10px;pointer-events:none;flex-wrap:wrap}
+.hud{position:absolute;left:14px;top:12px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;flex-wrap:wrap}
 .hud>*{pointer-events:auto}
 .modes{display:flex;background:rgba(20,19,17,.78);border-radius:9px;padding:3px;gap:2px;backdrop-filter:blur(6px)}
 .modes button{border:0;background:transparent;color:#cfc9bf;padding:7px 11px;border-radius:7px;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap}
@@ -156,6 +156,24 @@ tr.pick td{color:var(--jade);font-weight:700}
         <div id="sl-size"></div>
         <div data-eng="2"><div class="btns" style="margin-top:6px"><button class="btn" id="lifeBtn">Life size</button><button class="btn" id="x067">Smaller</button><button class="btn" id="x15">Bigger ×1.5</button></div>
         <p class="note">These buttons scale the whole piece, skin and stem included. The sliders above change the size only.</p></div>
+        <div data-eng="2">
+        <h3>Moments of life <small>from bud to dry</small></h3>
+        <div class="chips" id="ageT"></div>
+        <div class="row"><label for="n-ageS">Moment</label><input type="range" id="n-ageS" min="-1" max="1" step=".02"><output id="ageOut"></output></div>
+        <div class="btns"><button class="btn" id="ageSix">Show its whole life</button></div>
+        <div id="ageGrid" class="sgrid"></div>
+        <p class="note">Your own changes and touches follow the fruit through its life. Its proportions change too, so set the size again if you need a big bud.</p>
+        <h3>Work by hand <small>on one spot</small></h3>
+        <div class="chips" id="handT"></div>
+        <p class="note" id="handNote"></p>
+        <div id="handSet" hidden>
+        <div class="row"><label for="n-handR" id="l-handR">Size</label><input type="range" id="n-handR" min="1" max="120" step=".5"><output id="no-handR"></output></div>
+        <div class="row"><label for="n-handM" id="l-handM">Depth</label><input type="range" id="n-handM" min=".5" max="80" step=".5"><output id="no-handM"></output></div>
+        <div class="row" id="r-handA"><label for="n-handA">Turn</label><input type="range" id="n-handA" min="-90" max="90" step="1"><output id="no-handA"></output></div>
+        </div>
+        <div class="chips" id="handList" style="margin-top:6px"></div>
+        <div class="btns" style="margin-top:6px"><button class="btn" id="handDel" hidden>Remove this touch</button><button class="btn" id="handClear" hidden>Remove all</button></div>
+        </div>
         <div data-eng="2">
         <div data-round>
         <h3>Open it <small>show what is inside</small></h3>
@@ -2716,6 +2734,7 @@ const DEF = {
   leafN: 9, leafRib: 15, leafReach: 0.7, leafStep: 1.8,
   branchN: 11, branchGirth: 1, branchAngle: 60, branchRings: 0.5, branchFlat: true,
   splitT: 'none', splitDir: 90, splitDeg: 90, splitAt: 0.55, splitTilt: 12, splitOff: 0, splitLen: 0.75, splitMm: 60, splitDeep: 22, splitLip: 2, splitRag: 0.5,
+  sag: 0, foldMm: 0, foldN: 9, age: 0, touches: [],
   inK: 'flesh', inMm: 1, inRind: 4, inSeed: 7, inN: 6, inOpen: 0.45, inAt: 0.48,
 };
 const SKINS = { none: 'None', spikes: 'Packed spikes', plates: 'Packed plates', beads: 'Packed beads', horns: 'Scattered horns', warts: 'Scattered warts', eyes: 'Pineapple eyes', kernels: 'Kernels in rows', bracts: 'Overlapping bracts', net: 'Net', seeds: 'Seeds in pits', rings: 'Rings', pits: 'Pits and eyes', leaves: 'Wrapped leaves', florets: 'Florets', spear: 'Asparagus scales', husk: 'Corn husk' };
@@ -2774,16 +2793,23 @@ function bodyOf(p) {
     }
     if (p.cleftMm) { const d = wrapPi(th - cd - spin * s) * Math.max(q[0], R * 0.12) / Math.max(1, p.cleftW), k = Math.exp(-d * d) * sstep(0.08, 0.3, s); rr -= Math.min(rr * 0.6, p.cleftMm * k * (1 - 0.7 * sstep(O.sCrest, 1, s))); z -= p.cleftMm * 0.8 * k * win(s, O.sCrest, 0.16); }
     if (p.lop) { const e = sstep(0, 0.12, s) * (1 - sstep(0.9, 1, s)); rr *= 1 + e * p.lop * (Math.cos(th - ph[2]) + 0.6 * Math.cos(2 * th - ph[3]) * (s + 0.3)); z += p.lop * R * 0.9 * Math.cos(th - ph[4]) * win(s, O.sCrest, 0.2); }
+    if (p.foldMm) { const a = Math.max(3, p.foldN) / 5, n1 = vnoise(Math.cos(th) * a + 7, Math.sin(th) * a, s * a * 0.5 + 0.3 * Math.sin(th * 2 + ph[5]), seed * 5 + 71), n2 = vnoise(Math.cos(th) * a * 2.1, Math.sin(th) * a * 2.1 + 4, s * a * 1.15, seed * 5 + 72), e = sstep(0.03, 0.2, s) * flat(s) * (1 - sstep(0.93, 1, s)), c = Math.pow(Math.max(0, 1 - Math.abs(n1) * 3.1), 1.7) + 0.45 * Math.pow(Math.max(0, 1 - Math.abs(n2) * 3.4), 1.8) - 0.22; rr -= Math.min(rr * 0.45, p.foldMm * c * e * (0.7 + 0.5 * vnoise(Math.cos(th), Math.sin(th), s * 2, seed + 73))); } // folds of a drying skin
     return [rr, z];
   };
   return { O, surf, rib, thOf, R, cross };
 }
 // curved axis: starts upright, turns by bendDeg in total; bendAt 0 = evenly, 1 = only near the top (swan neck)
-function axisOf(p, H) {
+function bendOf(p, H) {
   const B = (p.bendDeg || 0) * Math.PI / 180, N = 240, C = [[0, 0]], A = [0], k = clamp(p.bendAt || 0, 0, 1); if (Math.abs(B) < 1e-4) return null;
   const ang = t => B * ((1 - k) * t + k * sstep(0.45, 1, t));
   for (let i = 1; i <= N; i++) { const a = ang((i - 0.5) / N), l = H / N, c = C[i - 1]; C.push([c[0] + Math.sin(a) * l, c[1] + Math.cos(a) * l]); A.push(ang(i / N)); }
   return (x, z) => { const t = z / H, tt = clamp(t, 0, 1) * N, i = Math.min(N - 1, Math.floor(tt)), f = tt - i, a = A[i] + (A[i + 1] - A[i]) * f, over = (t - clamp(t, 0, 1)) * H, cx = C[i][0] + (C[i + 1][0] - C[i][0]) * f + Math.sin(a) * over, cz = C[i][1] + (C[i + 1][1] - C[i][1]) * f + Math.cos(a) * over; return [cx + x * Math.cos(a), cz - x * Math.sin(a), a]; };
+}
+// a collapsing fruit settles: the top sinks and leans, the belly spreads
+function axisOf(p, H) {
+  const A = bendOf(p, H), g = clamp(p.sag || 0, 0, 1); if (!g) return A;
+  const r = rng((p.seed || 1) * 77 + 5), sg = r() < 0.5 ? -1 : 1, ph = r() * TAU, low = 0.38 * g, off = sg * (0.1 + 0.12 * r()) * g * Math.min(H, p.width), sq = (x, y, z) => { const t = clamp(z / H, -0.1, 1.15), u = Math.max(0, t), w = 1 + g * (0.24 * Math.exp(-(((u - 0.2) / 0.24) ** 2)) - 0.13 * sstep(0.45, 1, u)), th = Math.atan2(y, x), R = Math.hypot(x, y), q = Math.min(1, 2 * R / p.width), side = 0.13 * g * q * q * Math.cos(th - ph) * sstep(0.15, 0.6, u); return [x * w + off * u * u, y * w, z * (1 - low * sstep(0, 0.9, u)) - side * H * 0.6]; };
+  return (x, z, y = 0) => { const q = sq(x, y, z), tl = Math.atan(2 * off * clamp(z / H, 0, 1) / H); if (!A) return [q[0], q[2], tl, q[1]]; const b = A(q[0], q[2]); return [b[0], b[1], b[2] + tl, q[1]]; };
 }
 
 // ---------- points spread evenly on the surface ----------
@@ -2950,6 +2976,78 @@ function skinOf(p, B, W, bkey) {
     return d;
   };
 }
+// ---------- work by hand: touches placed on one spot, or drawn along a line, kept with the design ----------
+// a touch: { t, pts: [[x, y, z, nx, ny, nz] ...], r, m, a }; points are in half widths / heights of the design, sizes in fired mm, a in degrees
+const TOUCH = { press: 'Press in', pull: 'Pull out', pinch: 'Pinch', flat: 'Flatten', knife: 'Knife line', bite: 'Bite', rub: 'Rub smooth' };
+const unit3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const touchesOf = p => (Array.isArray(p.touches) ? p.touches : []).filter(t => t && TOUCH[t.t] && Array.isArray(t.pts) && t.pts.length && t.r > 0).slice(0, 60);
+const bump = u => u >= 1 ? 0 : (1 - u * u) ** 2;
+const reachOf = t => t.t === 'knife' ? t.r * 4 : t.t === 'bite' ? t.r * 1.75 : t.t === 'press' ? t.r * 1.5 : t.t === 'flat' ? t.r * 1.8 : t.r * 1.05;
+// anchors in model units; settle(pt, normal, radius) puts each point back on the surface as it is now
+function layTouch(p, t, k, settle) {
+  const W = p.width / 2 * k, H = p.height * k, r = t.r * k, m = t.m * k, A = t.pts.map(q => { const n = unit3([q[3], q[4], q[5]]); return { n, c: settle([q[0] * W, q[1] * W, q[2] * H], n, r) }; }).filter(a => a.c); if (!A.length) return null;
+  const n0 = A[0].n, ref = Math.abs(n0[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], e1 = unit3(cross3(ref, n0)), e2 = cross3(n0, e1), an = (t.a || 0) * Math.PI / 180, T = [0, 1, 2].map(i => e1[i] * Math.cos(an) + e2[i] * Math.sin(an)), Bi = cross3(n0, T);
+  if (t.t === 'knife' && A.length === 1) { const c = A[0].c, L = r * 5; A.length = 0; for (let i = -3; i <= 3; i++) { const q = settle([0, 1, 2].map(e => c[e] + T[e] * L * i / 3 * 0.9), n0, r); if (q) A.push({ n: n0, c: q }); } }
+  const rc = reachOf(t) * k, len = [0]; for (let i = 1; i < A.length; i++) len.push(len[i - 1] + Math.hypot(...[0, 1, 2].map(e => A[i].c[e] - A[i - 1].c[e]))); const Lt = len[len.length - 1];
+  const lo = [0, 1, 2].map(e => Math.min(...A.map(a => a.c[e])) - rc), hi = [0, 1, 2].map(e => Math.max(...A.map(a => a.c[e])) + rc), sd = Math.round(Math.abs(t.pts[0][0] * 971 + t.pts[0][2] * 577)) + 3, o = { d: 0, h: 0, s: 0, n: n0, c: null };
+  const near = (x, y, z) => { // nearest place on the drawn line
+    let bd = 1e18, bi = 0, bf = 0; if (A.length === 1) { const c = A[0].c; bd = (x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2; } else for (let i = 0; i + 1 < A.length; i++) { const a = A[i].c, b = A[i + 1].c, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], l2 = ux * ux + uy * uy + uz * uz || 1e-9, f = clamp(((x - a[0]) * ux + (y - a[1]) * uy + (z - a[2]) * uz) / l2, 0, 1), d = (x - a[0] - ux * f) ** 2 + (y - a[1] - uy * f) ** 2 + (z - a[2] - uz * f) ** 2; if (d < bd) { bd = d; bi = i; bf = f; } }
+    const a = A[bi], b = A[Math.min(A.length - 1, bi + 1)], n = bf ? unit3([0, 1, 2].map(e => a.n[e] + (b.n[e] - a.n[e]) * bf)) : a.n, c = bf ? [0, 1, 2].map(e => a.c[e] + (b.c[e] - a.c[e]) * bf) : a.c; o.h = (x - c[0]) * n[0] + (y - c[1]) * n[1] + (z - c[2]) * n[2]; o.d = Math.sqrt(Math.max(0, bd - o.h * o.h)); o.n = n; o.c = c; o.s = bi < len.length - 1 ? len[bi] + (len[bi + 1] - len[bi]) * bf : len[bi]; return o; };
+  // move(x, y, z): how far this spot moves along the touch's own direction. plane: the spot is cut down to a level instead
+  const back = q => sstep(-1.25 * r - 2 * k, -0.6 * r, q.h); // the far side of a thin piece stays as it is
+  const shape = {
+    press: q => { const u = q.d / r; return (-m * bump(u) + 0.13 * m * Math.exp(-(((u - 1.04) / 0.17) ** 2))) * back(q); },
+    pull: q => m * Math.pow(bump(q.d / r), 1.25) * back(q),
+    pinch: (q, x, y, z) => { const c = q.c, dx = x - c[0], dy = y - c[1], dz = z - c[2], u = Math.abs(dx * T[0] + dy * T[1] + dz * T[2]) / r, b = Math.abs(dx * Bi[0] + dy * Bi[1] + dz * Bi[2]) / r, K = bump(u) * back(q); return (m * Math.exp(-((b / 0.2) ** 2)) - 0.45 * m * Math.exp(-(((b - 0.55) / 0.24) ** 2))) * K; },
+    knife: (q, x, y, z) => { const w = r * 0.5, e = Lt > 0 ? sstep(0, Math.min(Lt * 0.3, r * 5), Math.min(q.s, Lt - q.s) + 0.02 * Lt) : 1, d = Math.abs(q.d + 0.16 * w * vnoise(x / (3 * k), y / (3 * k), z / (3 * k), sd)); return (-m * Math.pow(Math.max(0, 1 - d / w), 0.8) + 0.2 * m * Math.exp(-(((d - 1.45 * w) / (0.6 * w)) ** 2))) * e * sstep(-6 * r, -3 * r, q.h); },
+  }[t.t];
+  const level = t.t === 'flat' ? q => q.h > -r * 1.6 ? -m + 5 * r * Math.max(0, q.d / r - 1) ** 2 : null : t.t === 'bite' ? (q, x, y, z) => {
+    const c = q.c, dx = x - c[0], dy = y - c[1], dz = z - c[2], u = (dx * T[0] + dy * T[1] + dz * T[2]) / r, v = (dx * Bi[0] + dy * Bi[1] + dz * Bi[2]) / r; let best = 1e9; if (q.h < -r * 1.6) return null; // three overlapping scoops with the marks of teeth
+    for (const [a, b, g, dp] of [[0, 0, 0.92, 1], [-0.62, 0.16, 0.7, 0.8], [0.6, 0.2, 0.72, 0.84]]) { const pu = u - a, pv = v - b, ro = Math.hypot(pu, pv) / g, th = Math.atan2(pv, pu), tooth = 0.055 * Math.abs(Math.sin(th * 4.5 + a * 3)) * sstep(0.35, 0.85, ro), l = -m * dp + m * 1.45 * dp * Math.pow(ro + tooth * 1.6, 2.6); if (ro < 1.12 && l < best) best = l; }
+    return best > 1e8 ? null : best + 0.34 * k * vnoise(x / (2.3 * k), y / (2.3 * k), z / (2.3 * k), sd) + 0.5 * k * vnoise(x / (7 * k), y / (7 * k), z / (7 * k), sd + 1); } : null;
+  return { lo, hi, near, shape, level, r, m, rub: t.t === 'rub', w: q => bump(q.d / r * 0.9) * back(q), has: (x, y, z) => x > lo[0] && y > lo[1] && z > lo[2] && x < hi[0] && y < hi[1] && z < hi[2] };
+}
+// round and opened forms: move the ring points
+function touchForm(f) {
+  const list = touchesOf(f.p); if (!list.length) return f;
+  const { NC, NR, k } = f, N = NC * NR, X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N), keep = new Float32Array(NR), step = []; let Vb = null;
+  for (let j = 0; j < NR; j++) for (let i = 0; i < NC; i++) { const id = j * NC + i; X[id] = f.cx[j] + f.rho[id] * Math.cos(f.phi[id]); Y[id] = f.cy[j] + f.rho[id] * Math.sin(f.phi[id]); Z[id] = f.z[j] + f.zo[id]; }
+  { const q = [0, 1, 2, 3].map(e => Math.round(e * NC / 4)), L = [0]; for (let j = 1; j < NR; j++) { let s = 0; for (const i of q) { const a = j * NC + i % NC, b = a - NC; s += Math.hypot(X[a] - X[b], Y[a] - Y[b], Z[a] - Z[b]) / 4; } L.push(L[j - 1] + s); } for (let j = 0; j < NR; j++) keep[j] = sstep(1 * k, 7 * k, L[j]) * (f.seat ? sstep(0.5 * k, 5 * k, L[NR - 1] - L[j]) : 1); } // the pour hole and the stem seat stay true
+  const settle = (P, n, r) => { let b = 1e18, al = 0; const rr = (Math.max(2 * k, r * 0.22)) ** 2; let sw = 0, sa = 0; for (let id = 0; id < N; id++) { const dx = X[id] - P[0], dy = Y[id] - P[1], dz = Z[id] - P[2], h = dx * n[0] + dy * n[1] + dz * n[2], d2 = dx * dx + dy * dy + dz * dz, l2 = d2 - h * h, e = l2 + 0.2 * h * h; if (e < b) { b = e; al = h; } } for (let id = 0; id < N; id++) { const dx = X[id] - P[0], dy = Y[id] - P[1], dz = Z[id] - P[2], h = dx * n[0] + dy * n[1] + dz * n[2], l2 = dx * dx + dy * dy + dz * dz - h * h; if (l2 < rr && Math.abs(h - al) < r + 4 * k) { const w = 1 - l2 / rr; sw += w; sa += w * h; } } if (sw > 0) al = sa / sw; return [P[0] + n[0] * al, P[1] + n[1] * al, P[2] + n[2] * al]; };
+  for (const t of list) {
+    const L = layTouch(f.p, t, k, settle); if (!L) continue;
+    if (L.rub) { const w = new Float32Array(N); for (let id = 0; id < N; id++) if (L.has(X[id], Y[id], Z[id])) w[id] = Math.min(1, 1.6 * L.w(L.near(X[id], Y[id], Z[id]))) * keep[Math.floor(id / NC)]; rubGrid(f, X, Y, Z, w, clamp(t.m, 0, 30)); continue; }
+    const mv = new Float32Array(N), nn = new Float32Array(N * 3); for (let id = 0; id < N; id++) { if (!L.has(X[id], Y[id], Z[id])) continue; const q = L.near(X[id], Y[id], Z[id]); let d = 0; if (L.level) { const l = L.level(q, X[id], Y[id], Z[id]); if (l !== null) { const s = 0.35 * k, e = q.h - l; d = e < -6 * s ? 0 : -s * Math.log(1 + Math.exp(Math.min(40, e / s))); if (t.t === 'flat') d += 0.12 * L.m * Math.exp(-(((q.h + L.m) / Math.max(k, L.m * 0.6)) ** 2)) * (e < 0 ? 1 : Math.max(0, 1 - e / L.m)) * sstep(0, -L.m * 0.5, e) * sstep(1.4 * L.r, 1.05 * L.r, q.d); } } else d = L.shape(q, X[id], Y[id], Z[id]); if (!d) continue; d *= keep[Math.floor(id / NC)]; mv[id] = d; nn[id * 3] = q.n[0]; nn[id * 3 + 1] = q.n[1]; nn[id * 3 + 2] = q.n[2]; }
+    for (let id = 0; id < N; id++) if (mv[id]) { X[id] += nn[id * 3] * mv[id]; Y[id] += nn[id * 3 + 1] * mv[id]; Z[id] += nn[id * 3 + 2] * mv[id]; }
+  }
+  let zt = 0, ps = 0; const last = (NR - 1) * NC; for (let i = 0; i < NC; i++) ps -= f.z[NR - 1] + f.zo[last + i];
+  for (let j = 0; j < NR; j++) for (let i = 0; i < NC; i++) { const id = j * NC + i, x = X[id] - f.cx[j], y = Y[id] - f.cy[j], zz = Math.max(j ? 0.02 * k : 0, Z[id]); if (Z[id] > zt) zt = Z[id]; f.rho[id] = Math.hypot(x, y); f.phi[id] += wrapPi(Math.atan2(y, x) - f.phi[id]); f.zo[id] = zz - f.z[j]; }
+  if (!f.seat) { for (let i = 0; i < NC; i++) ps += f.z[NR - 1] + f.zo[last + i]; let sx = 0, sy = 0; for (let i = 0; i < NC; i++) { sx += X[last + i]; sy += Y[last + i]; } if (Math.abs(ps) > 1e-6 && !(f.face && f.face[last])) { f.pole[2] += ps / NC; } }
+  f.H = Math.max(zt, f.pole[2]); return f;
+}
+function rubGrid(f, X, Y, Z, w, mm) { // evens the surface out where w is 1: repeated averaging over the neighbours
+  const { NC, NR, k } = f, N = NC * NR, hi = TAU * f.Wh / NC, hj = dimsOf(f.p)[1] * k / NR, r = clamp(Math.round(mm * 0.3 * k / hi), 1, NC >> 4), q = clamp(Math.round(mm * 0.3 * k / hj), 1, NR >> 4), t = new Float64Array(N), b = new Float64Array(N); let j0 = NR, j1 = 0; for (let j = 0; j < NR; j++) for (let i = 0; i < NC; i++) if (w[j * NC + i]) { j0 = Math.min(j0, j); j1 = Math.max(j1, j); } if (j0 > j1) return; const a0 = Math.max(0, j0 - q), a1 = Math.min(NR - 1, j1 + q);
+  for (let it = 0; it < 3; it++) for (const A of [X, Y, Z]) {
+    for (let j = a0; j <= a1; j++) { const o = j * NC; let s = 0; for (let i = -r; i <= r; i++) s += A[o + mod(i, NC)]; for (let i = 0; i < NC; i++) { t[o + i] = s / (2 * r + 1); s += A[o + (i + r + 1) % NC] - A[o + (i - r + NC) % NC]; } }
+    for (let i = 0; i < NC; i++) for (let j = j0; j <= j1; j++) { const id = j * NC + i; if (!w[id]) continue; let s = 0, c = 0; for (let e = Math.max(a0, j - q); e <= Math.min(a1, j + q); e++) { s += t[e * NC + i]; c++; } b[id] = s / c; }
+    for (let id = j0 * NC; id < (j1 + 1) * NC; id++) if (w[id]) A[id] += (b[id] - A[id]) * w[id];
+  }
+}
+// branching forms: the same touches, worked into the field
+function touchField(p, g, bare, k) {
+  const list = touchesOf(p); if (!list.length) return null; let up = 0, cur = g;
+  for (const t of list) {
+    const G = cur, settle = (P, n, r) => { let was = null; for (let a = 45 * k; a > -45 * k; a -= 0.7 * k) { const x = P[0] + n[0] * a, y = P[1] + n[1] * a, z = P[2] + n[2] * a, v = z < 0.5 ? 1 : G(x, y, z); if (v <= 0) { if (Math.abs(a) < 14 * k || was === null) return [x, y, z]; was = [x, y, z]; if (a < 0) return was; a -= 1; } } return was; };
+    const L = layTouch(p, t, k, settle); if (!L) continue; if (t.t === 'pull' || t.t === 'pinch') up = Math.max(up, t.m);
+    const fz = z => sstep(1.5 * k, 8 * k, z);
+    cur = L.rub ? (x, y, z) => { const v = G(x, y, z); if (!L.has(x, y, z) || v > 8 * k || v < -8 * k) return v; const w = Math.min(1, 1.6 * L.w(L.near(x, y, z))) * fz(z); return w ? v + (bare(x, y, z) - v) * w : v; }
+      : L.level ? (x, y, z) => { const v = G(x, y, z); if (!L.has(x, y, z)) return v; const q = L.near(x, y, z), l = L.level(q, x, y, z); return l === null ? v : Math.max(v, (q.h - l) * 0.8 - (1 - fz(z)) * 40 * k); }
+        : (x, y, z) => { if (!L.has(x, y, z)) return G(x, y, z); const q = L.near(x, y, z), n = q.n, d = L.shape(q, x, y, z) * fz(z); return d ? G(x - n[0] * d, y - n[1] * d, z - n[2] * d) : G(x, y, z); };
+  }
+  return { g: cur, up };
+}
+
 // ---------- opened fruits: a burst rind, a wedge or half taken away, or a flat cut across, with the inside modelled as relief ----------
 // Everything inside is a height along the direction the plaster leaves (the cut's facing, or up), so it never hooks into the mold.
 const INSIDES = { flesh: 'Plain flesh', pips: 'Core with pips', stone: 'Stone', segments: 'Citrus segments', arils: 'Packed juicy seeds', fig: 'Fig', cavity: 'Hollow with large seeds', chambers: 'Hollow chambers', locules: 'Tomato chambers', seedy: 'Small seeds in flesh', layers: 'Layers', pods: 'Soft lobes', cob: 'Cob', rays: 'Core and rays', trunk: 'Branching trunk' };
@@ -3099,7 +3197,7 @@ function openForm(p, NC, NR) {
     const s = SS[id], fade = sstep(0, Math.max(bl * 2.4, 3 / O.Lt), s - s0) * (stem ? sstep(0, tl * 2 + 0.6 / O.Lt, s1 - s) : 1); if (fade > 0) { const th = TH[id], q = B.surf(th, s); D[id] = fade * sk(q[0] * Math.cos(th), q[0] * Math.sin(th), q[1], mod(th, TAU), s, q[0]); if (typeof lipOf === 'function') D[id] += lipOf(id); }
   }
   if (!stem && !cross) for (let j = NR - 1; j >= 0; j--) { const e = sstep(0, Math.min(6, O.R * 0.12), (1 - S[j]) * O.Lt); if (e >= 1) break; let a = 0, c = 0; for (let i = 0; i < NC; i++) if (!face[j * NC + i]) { a += D[j * NC + i]; c++; } a /= Math.max(1, c); for (let i = 0; i < NC; i++) { const id = j * NC + i; if (!face[id]) D[id] = a + (D[id] - a) * e; OX[id] *= e; OY[id] *= e; } if (j === NR - 1) pole[2] += a * 0.9; }
-  const ax = axisOf(p, O.zTop), F6 = () => new Float64Array(N), rho = F6(), phi = F6(), zo = F6(), rho0 = F6(), phi0 = F6(), zo0 = F6(), cx = new Float64Array(NR), cy = new Float64Array(NR), z = new Float64Array(NR), put = (x, y, zz) => { if (!ax) return [x, y, zz]; const q = ax(x, zz); return [q[0], y, q[1]]; };
+  const ax = axisOf(p, O.zTop), F6 = () => new Float64Array(N), rho = F6(), phi = F6(), zo = F6(), rho0 = F6(), phi0 = F6(), zo0 = F6(), cx = new Float64Array(NR), cy = new Float64Array(NR), z = new Float64Array(NR), put = (x, y, zz) => { if (!ax) return [x, y, zz]; const q = ax(x, zz, y); return [q[0], q[3] === undefined ? y : q[3], q[1]]; };
   let zmin = 1e9, zmax = -1e9;
   for (let j = 0; j < NR; j++) {
     let mz = 0; for (let i = 0; i < NC; i++) mz += Z[j * NC + i]; mz /= NC; const c = put(CX[j], CY[j], mz); cx[j] = c[0]; cy[j] = c[1]; z[j] = c[2]; let last = cross ? 0 : psi;
@@ -3111,7 +3209,7 @@ function openForm(p, NC, NR) {
   }
   const pc = put(...(stem ? [0, 0, zS] : pole)); for (const A of [rho, rho0, zo, zo0, cx, cy, z]) for (let i = 0; i < A.length; i++) A[i] *= k; const lift = -zmin * k; for (let j = 0; j < NR; j++) z[j] += lift; let minR = Infinity; for (let i = 0; i < NC; i++) minR = Math.min(minR, rho[i]);
   const f = { eng: 2, p, NC, NR, rho, phi, zo, rho0, phi0, zo0, cx, cy, z, k, H: (zmax - zmin) * k, Wh: O.R * k, S, sCrest, sLow: O.sLow, pole: [pc[0] * k, pc[1] * k, pc[2] * k + lift], tilt: ax ? ax(0, stem ? zS : pole[2])[2] : 0, seat: stem, seatR: seatR * k, baseMinR: minR, spareR: Math.min(want * k, minR * 0.92), spareClamped: clamped, spareH: Math.max(8, p.spareHeight), face };
-  if (!cross) f.cut = { m, psi, b0: burst ? -1 : BW.findIndex(v => v >= 1),  clam: half || !burst && p.splitDeg >= 150, half, burst }; if (f.pole[2] > f.H) f.H = f.pole[2]; return f;
+  if (!cross) f.cut = { m, psi, b0: burst ? -1 : BW.findIndex(v => v >= 1),  clam: half || !burst && p.splitDeg >= 150, half, burst }; if (f.pole[2] > f.H) f.H = f.pole[2]; return touchForm(f);
 }
 // ---- parting lines of an opened form are kept as column positions, because its columns are not evenly spaced ----
 function rowAt(f, an, j, c) { const R = an && an.rm; if (!R || f.cut.b0 < 0) return j; const i = mod(c, f.NC), d = Math.min(i, f.NC - i) - f.cut.m, w = clamp(-d, 0, 1); if (!w) return j; const e = j <= R.jB ? (R.jB ? j / R.jB * R.b0 : j) : j >= R.jT ? R.t0 + (j - R.jT) / Math.max(1, f.NR - 1 - R.jT) * (f.NR - 1 - R.t0) : R.b0 + (j - R.jB) / (R.jT - R.jB) * (R.t0 - R.b0); return j + (e - j) * w; }
@@ -3158,7 +3256,7 @@ function gridFor(p, h, cap) { // columns and rows for a vertex spacing of h mm, 
 }
 
 // ---------- the form ----------
-const bodyKey = p => ['prof', 'height', 'width', 'dipTop', 'dipTopW', 'dipBase', 'dipBaseW', 'lobeN', 'lobeMm', 'lobeSharp', 'lobeVar', 'lobeWaist', 'lobeTop', 'lobeBase', 'lobeSpin', 'lobeBias', 'cleftMm', 'cleftW', 'cleftDir', 'lop', 'seed', 'depthRatio'].map(k => JSON.stringify(p[k])).join() + (isOpen(p) ? 'o' : '');
+const bodyKey = p => ['prof', 'height', 'width', 'dipTop', 'dipTopW', 'dipBase', 'dipBaseW', 'lobeN', 'lobeMm', 'lobeSharp', 'lobeVar', 'lobeWaist', 'lobeTop', 'lobeBase', 'lobeSpin', 'lobeBias', 'cleftMm', 'cleftW', 'cleftDir', 'lop', 'seed', 'depthRatio', 'foldMm', 'foldN'].map(k => JSON.stringify(p[k])).join() + (isOpen(p) ? 'o' : '');
 let GSC = { k: '', w: null };
 function buildForm(p0, NC, NR) {
   const p = Object.assign({}, DEF, p0); if (p.kind === 'branch') return branchForm(p, NC, NR); if (isOpen(p)) return openForm(p, NC, NR);
@@ -3186,7 +3284,7 @@ function buildForm(p0, NC, NR) {
   // a deep ring near an end can't move further in than its own radius
   const ax = axisOf(p, O.zTop), rho = new Float64Array(N), phi = new Float64Array(N), zo = new Float64Array(N), rho0 = new Float64Array(N), phi0 = new Float64Array(N), zo0 = new Float64Array(N), cx = new Float64Array(NR), cy = new Float64Array(NR), z = new Float64Array(NR);
   let zmin = 1e9, zmax = -1e9;
-  const put = (x, y, zz) => { if (!ax) return [x, y, zz]; const q = ax(x, zz); return [q[0], y, q[1]]; };
+  const put = (x, y, zz) => { if (!ax) return [x, y, zz]; const q = ax(x, zz, y); return [q[0], q[3] === undefined ? y : q[3], q[1]]; };
   for (let j = 0; j < NR; j++) {
     let mz = 0; for (let i = 0; i < NC; i++) mz += Z[j * NC + i]; mz /= NC; const c = put(0, 0, mz); cx[j] = c[0]; cy[j] = c[1]; z[j] = c[2]; let rl = 0;
     for (let i = 0; i < NC; i++) {
@@ -3202,7 +3300,7 @@ function buildForm(p0, NC, NR) {
   let minR = Infinity; for (let i = 0; i < NC; i++) minR = Math.min(minR, rho[i]);
   const f = { eng: 2, p, NC, NR, rho, phi, zo, rho0, phi0, zo0, cx, cy, z, k, H: (zmax - zmin) * k, Wh: O.R * k, S, sCrest: O.sCrest, sLow: O.sLow, pole: [pc[0] * k, pc[1] * k, pc[2] * k + lift], tilt: ax ? ax(0, stem ? zS : pz)[2] : 0, seat: stem, seatR: seatR * k, baseMinR: minR, spareR: Math.min(want * k, minR * 0.92), spareClamped: want > maxHole + 0.01, spareH: Math.max(8, p.spareHeight) };
   if (!stem && f.pole[2] > f.H) f.H = f.pole[2];
-  return f;
+  return touchForm(f);
 }
 const zAt = (f, id, base) => f.z[Math.floor(id / f.NC)] + (base ? f.zo0 : f.zo)[id];
 
@@ -3406,7 +3504,8 @@ function branchForm(p, h, NRx) {
     const sk = skinOf(q, { O: null, rib: null, R: 60 }, W, key), top = Math.max(2, ...['k1', 'k2'].map(e => q[e] !== 'none' ? Math.abs(q[e + 'mm']) * 1.6 : 0)) * k + 2;
     g = (x, y, z) => { const d = f0(x, y, z); if (d > top || d < -top || z < 0.5) return d; const t = Math.atan2(y, x); return d - k * sk(x / k, y / k, z / k, t < 0 ? t + TAU : t, clamp(z / k / p.height, 0, 1), Math.hypot(x, y) / k) * sstep(2, 9, z) * 0.9; };
   }
-  const pad = has ? 10 : 2, box = { mn: B.box[0].map((v, i) => v - (i === 2 ? 0 : pad)), mx: B.box[1].map(v => v + pad) }; box.mn[2] = -B.spare.H - 2; const mesh = RZ.polygonize(g, box, h * k, { project: 2 }), P = mesh.positions; let zt = 0, wh = 0; for (let i = 0; i < P.length; i += 3) { zt = Math.max(zt, P[i + 2]); wh = Math.max(wh, Math.abs(P[i]), Math.abs(P[i + 1])); }
+  const hand = touchField(p, g, f, k); if (hand) g = hand.g;
+  const pad = (has ? 10 : 2) + (hand ? hand.up * k : 0), box = { mn: B.box[0].map((v, i) => v - (i === 2 ? 0 : pad)), mx: B.box[1].map(v => v + pad) }; box.mn[2] = -B.spare.H - 2; const mesh = RZ.polygonize(g, box, h * k, { project: 2 }), P = mesh.positions; let zt = 0, wh = 0; for (let i = 0; i < P.length; i += 3) { zt = Math.max(zt, P[i + 2]); wh = Math.max(wh, Math.abs(P[i]), Math.abs(P[i + 1])); }
   return { eng: 2, p, kind: 'branch', mesh: { positions: P, indices: mesh.indices, vStart: 0 }, field: g, box, bodyV: B, spare: B.spare, spareR: B.spare.R, spareClamped: B.spare.R < p.opening / 2 * k - 0.5, spareH: B.spare.H, k, H: zt, Wh: wh, pole: [0, 0, zt], tilt: 0, NC: 0, NR: 0, rho: [], phi: [], cx: [0], cy: [0], z: [0], seat: false, seatR: 0, baseMinR: B.spare.R * 1.1, h };
 }
 let PLC = { k: '', v: null };
@@ -3435,7 +3534,7 @@ function vary(parent, opt) {
   if (vs.size) { p.height = Math.round(clamp(p.height * (1 + 0.15 * a * J[31]), 40, 600)); p.width = Math.round(clamp(p.width * (1 + 0.12 * a * J[32]), 30, 450)); }
   const code = 'S' + opt.series + '-' + String(opt.index).padStart(2, '0'); p.name = (opt.baseName || parent.name) + ' · ' + code; p.variation = { code, series: opt.series, index: opt.index, strength: opt.strength, vary: vs, parent: opt.baseName || parent.name }; return p;
 }
-return { DEF, SKINS, INSIDES, SPLITS, isOpen, ease, profile, bodyOf, buildForm, formMesh, analyze, moldInfo, moldPieces, seamLines, bounds, vary, detail, gridFor, rng, scatter, branchBody };
+return { TOUCH, touchesOf, DEF, SKINS, INSIDES, SPLITS, isOpen, ease, profile, bodyOf, buildForm, formMesh, analyze, moldInfo, moldPieces, seamLines, bounds, vary, detail, gridFor, rng, scatter, branchBody };
 })();
 
 // ===== Fructa 5 species: parents with real outlines, hybrids that inherit whole traits =====
@@ -3516,7 +3615,35 @@ const SKIN = [...K('k1'), ...K('k2'), 'leafN', 'leafRib', 'leafReach', 'leafStep
 const BODY = ['kind', 'kindB', 'height', 'width', 'depthRatio', 'prof', 'lobeN', 'lobeMm', 'lobeSharp', 'lobeVar', 'lobeWaist', 'lobeTop', 'lobeBase', 'lobeSpin', 'lobeBias', 'cleftMm', 'cleftW', 'cleftDir', 'bendDeg', 'bendAt', 'lop', 'dents', 'dentMm', 'branchN', 'branchGirth', 'branchAngle', 'branchRings', 'branchFlat'];
 const MMK = ['height', 'width', 'dipTop', 'dipBase', 'lobeMm', 'lobeTop', 'lobeBase', 'cleftMm', 'cleftW', 'lumpMm', 'lumpGap', 'k1gap', 'k1mm', 'k2gap', 'k2mm', 'poreMm', 'poreGap', 'dotMm', 'dotGap', 'striaMm', 'grainMm', 'calyxLenMm', 'calyxMm', 'calyxCurl', 'dentMm', 'wrinkMm', 'wrinkGap', 'leafRib', 'leafStep', 'inRind', 'inSeed', 'splitMm', 'splitDeep', 'splitLip', 'splitOff'];
 // rescale a whole design, skin included (life size, enlargements)
-function scale(p, f) { const q = JSON.parse(JSON.stringify(p)), r = (v, n) => +(+v).toFixed(n); for (const k of MMK) if (q[k]) q[k] = r(q[k] * f, k === 'height' || k === 'width' ? 0 : 2); if (q.stemH > 0) { q.stemH = Math.round(clamp(q.stemH * f, 8, 150)); for (const k of ['stemD', 'stemTipD', 'stemCollar']) q[k] = Math.round(q[k] * f); q.stemD = Math.max(8, q.stemD); q.stemTipD = Math.max(6, q.stemTipD); } return q; }
+function scale(p, f) { const q = JSON.parse(JSON.stringify(p)), r = (v, n) => +(+v).toFixed(n); for (const k of MMK) if (q[k]) q[k] = r(q[k] * f, k === 'height' || k === 'width' ? 0 : 2); if (q.stemH > 0) { q.stemH = Math.round(clamp(q.stemH * f, 8, 150)); for (const k of ['stemD', 'stemTipD', 'stemCollar']) q[k] = Math.round(q[k] * f); q.stemD = Math.max(8, q.stemD); q.stemTipD = Math.max(6, q.stemTipD); } if (q.foldMm) q.foldMm = r(q.foldMm * f, 2); if (Array.isArray(q.touches)) for (const t of q.touches) { t.r = r(t.r * f, 2); if (t.t !== 'rub') t.m = r(t.m * f, 2); } return q; }
+// ---------- moments of life: the ripe design turned into its bud, or into its last days ----------
+const AGES = [[-1, 'Bud'], [-0.5, 'Young'], [0, 'Ripe'], [0.4, 'Wilting'], [0.7, 'Collapsing'], [1, 'Dried']];
+function aged(ripe, a) {
+  a = clamp(a, -1, 1); const st = (x, y, v) => { const t = clamp((v - x) / (y - x), 0, 1); return t * t * (3 - 2 * t); }, b = Math.max(0, -a), o = Math.max(0, a), br = ripe.kind === 'branch', slim = ripe.height / ripe.width; if (!a) return { ...JSON.parse(JSON.stringify(ripe)), age: 0 };
+  const q = scale(ripe, b ? 1 - 0.56 * Math.pow(b, 0.9) : 1 - 0.2 * Math.pow(o, 1.4)), r = v => +v.toFixed(2); q.age = a;
+  if (b) { // tight, slimmer, small hollows, big sepals and a thick stalk for its size
+    if (!br) { q.width = Math.round(q.width * (1 - 0.13 * b * (slim < 1.8 ? 1 : 0))); q.prof = q.prof.map((v, i) => i <= 2 ? [v[0], r(v[1] * (1 - 0.7 * b))] : i >= 10 ? [v[0], +(v[1] + (1 + 0.004 * (i - 9) - v[1]) * 0.6 * b).toFixed(3)] : v); q.dipTop = r(q.dipTop * (1 - b)); q.dipBase = r(q.dipBase * (1 - b)); }
+    q.lobeMm = r(q.lobeMm * (1 - 0.3 * b)); q.lobeTop = r(q.lobeTop * (1 - 0.6 * b)); q.lobeBase = r(q.lobeBase * (1 - 0.6 * b)); q.lop = r(q.lop * (1 - 0.7 * b)); q.lumpMm = r(q.lumpMm * (1 - 0.5 * b)); q.russet = r(q.russet * (1 - b)); q.scars = Math.round(q.scars * (1 - b)); q.dents = 0; q.wrinkMm = 0;
+    if (q.calyx) { q.calyxLenMm = r(q.calyxLenMm * (1 + 0.9 * b)); q.calyxMm = r(q.calyxMm * (1 + 0.5 * b)); q.calyxCurl = r(q.calyxCurl * (1 - b)); }
+    if (q.stemH) { q.stemD = Math.round(q.stemD * (1 + 0.35 * b)); q.stemTipD = Math.round(q.stemTipD * (1 + 0.35 * b)); q.stemH = Math.round(q.stemH * (1 + 0.5 * b)); q.stemCollar = Math.round(q.stemCollar * (1 - 0.5 * b)); }
+    if (br) { q.branchN = Math.max(4, Math.round(q.branchN * (1 - 0.5 * b))); q.branchGirth = r(Math.min(1.5, q.branchGirth * (1 + 0.15 * b))); }
+  } else { // the skin loosens first, then the body settles, then everything dries into folds
+    const dry = st(0.6, 1, o), S = Math.min(q.width, q.height);
+    if (!br) { q.sag = r(0.9 * st(0.12, 0.72, o) * (1 - 0.5 * dry) * (slim > 1.8 ? 0.35 : 1)); q.foldMm = r(S * (0.028 * st(0.1, 0.5, o) + 0.062 * dry)); q.foldN = Math.round(7 + 7 * dry); if (slim > 1.6) q.bendDeg = Math.round(clamp(q.bendDeg + (q.bendDeg < 0 ? -1 : 1) * 38 * st(0, 0.8, o), -78, 78)); }
+    q.wrinkMm = r(Math.max(q.wrinkMm, S * (0.0035 * st(0, 0.5, o) + 0.0055 * dry))); q.wrinkGap = r(clamp(S * 0.05, 4, 20)); q.lumpMm = r(q.lumpMm + S * 0.012 * o); q.lumpGap = r(Math.max(14, q.lumpGap * (1 - 0.3 * o)));
+    q.dents = Math.min(12, q.dents + Math.round(4 * st(0.2, 0.8, o))); q.dentMm = r(Math.max(q.dentMm || 1, S * 0.03)); q.lop = r(Math.min(0.2, q.lop + 0.05 * o)); q.lobeMm = r(q.lobeMm * (1 + 0.3 * o)); q.scars = Math.min(16, q.scars + Math.round(3 * o));
+    if (q.k1 === 'kernels') { q.k1point = 1; q.k1mm = r(q.k1mm * (1 - 0.25 * o)); } if (q.poreMm) q.poreMm = r(q.poreMm * (1 + 0.4 * o));
+    if (q.calyx) { q.calyxCurl = r(q.calyxCurl + S * 0.03 * o); q.calyxLenMm = r(q.calyxLenMm * (1 - 0.15 * dry)); q.calyxW = r(q.calyxW * (1 - 0.45 * dry)); }
+    if (q.stemH) { q.stemD = Math.max(8, Math.round(q.stemD * (1 - 0.35 * o))); q.stemTipD = Math.max(6, Math.round(q.stemTipD * (1 - 0.35 * o))); q.stemBend = r(Math.min(1.2, q.stemBend + 0.4 * o)); q.stemRibDepth = r(Math.min(0.35, (q.stemRibDepth || 0) + 0.12 * dry)); }
+    if (br) { q.wrinkMm = r(q.wrinkMm * 0.45); q.dents = Math.min(4, q.dents); q.branchRings = r(q.branchRings * (1 + 0.6 * o)); }
+  }
+  q.height = Math.max(30, q.height); q.width = Math.max(20, q.width); return q;
+}
+// changes made by hand at one moment are carried back to the ripe design, so they are kept at every other moment
+function ripen(now, ripe, a) {
+  const was = aged(ripe, a), q = JSON.parse(JSON.stringify(now)), skip = ['age', 'touches', 'ripe', 'variation', 'exportRes', 'sag', 'foldMm', 'foldN']; for (const k in was) { if (skip.includes(k)) { if (k in ripe) q[k] = JSON.parse(JSON.stringify(ripe[k])); continue; } const A = JSON.stringify(now[k]), B = JSON.stringify(was[k]), R = ripe[k]; if (A === B) q[k] = JSON.parse(JSON.stringify(R)); else if (MMK.includes(k) && was[k] && R) q[k] = +(R * now[k] / was[k]).toFixed(2); }
+  for (const k of ['sag', 'foldMm', 'foldN']) if (now[k] !== was[k] && was[k] === ripe[k]) q[k] = now[k]; const f = Math.sqrt(q.height * q.width / (now.height * now.width)); q.touches = (now.touches || []).map(t => ({ ...t, r: +(t.r * f).toFixed(2), m: t.t === 'rub' ? t.m : +(t.m * f).toFixed(2) })); q.age = 0; delete q.ripe; return q;
+}
 // what is inside: kind, rind mm, seed or layer mm, number around, how open, height of the core, the opening that shows it best
 const IN = {
   pumpkin: ['cavity', 9, 21, 5, .66, .5, 'wedge'], kabocha: ['cavity', 7, 17, 6, .6, .5, 'half'], butternut: ['cavity', 5, 13, 3, .68, .24, 'half'], bottleGourd: ['cavity', 6, 13, 5, .66, .27, 'half'], swanGourd: ['cavity', 6, 13, 5, .66, .22, 'half'], pattypan: ['cavity', 5, 12, 6, .55, .5, 'wedge'], acorn: ['cavity', 5, 14, 8, .55, .5, 'half'], bitterMelon: ['cavity', 9, 17, 3, .52, .5, 'half'], chayote: ['stone', 4, 8, 5, .27, .5, 'half'], cucumber: ['seedy', 4, 8.5, 3, .2, .5, 'cross'], cantaloupe: ['cavity', 5, 11, 3, .56, .5, 'wedge'],
@@ -3600,7 +3727,7 @@ function randomGenome(rand = Math.random, mode) { // mode: 'replica', 'open' (al
   const n = rand() < .12 ? 1 : rand() < .7 ? 2 : 3, parents = []; while (parents.length < n) { const k = pk(); if (!parents.some(x => x.k === k)) parents.push({ k, w: +(0.35 + rand() * 0.65).toFixed(2) }); }
   return { parents, abstraction: +(Math.pow(rand(), 1.8) * .7).toFixed(2), mutation: +(.1 + rand() * .5).toFixed(2), gseed: 1 + Math.floor(rand() * 998) };
 }
-return { A, IN, opened, favOpen, insideFor, GROUPS, express, name, randomGenome, roles, scale, sizeOf, MMK };
+return { AGES, aged, ripen, A, IN, opened, favOpen, insideFor, GROUPS, express, name, randomGenome, roles, scale, sizeOf, MMK };
 })();
 
 // ===== one front door for both builders: FC.* works for older designs (no eng) and for the new forms (eng 2) =====
@@ -3784,6 +3911,7 @@ function syncTools() {
   for (const [k, L] of Object.entries(OPEN_FOR)) $('#r2-' + k).hidden = !L.includes(T); for (const [k, u] of Object.entries(USES)) $('#r2-' + k).hidden = !u(P.inK); $('#r2-inAt').hidden = !USES.inAt(P.inK) || T !== 'half' && T !== 'wedge';
   const G0 = P.genome; $('#sel-inside').value = G0 ? G0.insideFrom || SX.roles(G0).body : ''; $('#openNote').textContent = T === 'half' || T === 'cross' ? 'This cut takes the stem away.' : T === 'burst' ? 'Turn the crack with Facing. Its torn edges follow the way the mold opens.' : 'The stem stays on.';
   $('#stemBox').hidden = br || T === 'half' || T === 'cross'; if (T === 'cross') $('#calyxBox').hidden = true;
+  const ag = P.age || 0; $('#n-ageS').value = ag; $('#ageOut').textContent = AGE_NAME(ag); document.querySelectorAll('#ageT .chip').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === ag)); syncHand();
   const life = lifeOf(); $('#lifeBtn').hidden = !life; if (life) $('#lifeBtn').textContent = `Life size (${life} mm)`;
 }
 // ---------- whole-design scaling: form, skin and stem together ----------
@@ -3867,7 +3995,7 @@ const rnd = Math.random;
 const genomeOf = () => { const G = JSON.parse(JSON.stringify(P.genome || { parents: [{ k: 'pumpkin', w: 1 }], abstraction: 0, mutation: .1, gseed: 1 })); G.parents = G.parents.filter(x => SX.A[x.k]); if (!G.parents.length) G.parents = [{ k: 'pumpkin', w: 1 }]; for (const k of ['bodyFrom', 'skinFrom', 'topFrom']) if (G[k] && !G.parents.some(x => x.k === G[k])) delete G[k]; return G; };
 function setGenome(G, keepName) {
   const keep = { clay: P.clay, finish: P.finish, shrink: P.shrink, opening: P.opening, fitting: P.fitting, spareHeight: P.spareHeight, moldMode: P.moldMode, moldParts: P.moldParts, moldMax: P.moldMax, seamMode: P.seamMode, seamRotation: P.seamRotation, draft: P.draft, plasterWall: P.plasterWall, adapt: P.adapt, seamMarks: P.seamMarks, clayColor: P.clayColor, clayGlow: P.clayGlow, exportRes: P.exportRes, lampGlow: P.lampGlow };
-  P = { ...P, ...fromGenome(G), ...keep }; pushHistory(); syncUI(); change('all');
+  P = { ...P, ...fromGenome(G), ...keep, touches: [], sag: 0, foldMm: 0, age: 0, ripe: undefined }; pushHistory(); syncUI(); change('all');
 }
 $('#garden').innerHTML = SX.GROUPS.map(g => `<div class="grp">${g}</div><div class="chips">${Object.entries(SX.A).filter(([, a]) => a.group === g).map(([k, a]) => `<button class="chip" data-v="${k}">${a.label}</button>`).join('')}</div>`).join('');
 document.querySelectorAll('#garden .chip').forEach(c => c.addEventListener('click', () => {
@@ -3912,10 +4040,79 @@ function syncSpecies() {
 $('#invent').addEventListener('click', () => setGenome(SX.randomGenome(rnd)));
 $('#replica').addEventListener('click', () => setGenome(SX.randomGenome(rnd, 'replica')));
 $('#openOne').addEventListener('click', () => setGenome(SX.randomGenome(rnd, rnd() < .4 ? 'openReal' : 'open')));
+// ---------- moments of life ----------
+const AGE_NAME = a => SX.AGES.reduce((b, x) => Math.abs(x[0] - a) < Math.abs(b[0] - a) ? x : b)[1], bareName = n => String(n || '').replace(/, (bud|young|wilting|collapsing|dried)$/, '');
+$('#ageT').innerHTML = SX.AGES.map(([a, l]) => `<button class="chip" data-v="${a}">${l}</button>`).join('');
+const ripeOf = () => { if (P.age && P.ripe) return SX.ripen(P, P.ripe, P.age); const q = JSON.parse(JSON.stringify(P)); delete q.ripe; q.age = 0; return q; };
+const atAge = (ripe, a) => { const q = SX.aged(ripe, a); q.name = bareName(ripe.name) + (a ? ', ' + AGE_NAME(a).toLowerCase() : ''); q.ripe = a ? ripe : undefined; q.exportRes = P.exportRes; return q; };
+let ageDrag = null; // the ripe design, held while the slider moves
+function setAge(a, live) { if (!is2()) return; const ripe = ageDrag || ripeOf(); ageDrag = live ? ripe : null; P = { ...P, ...atAge(ripe, a) }; if (!live) { pushHistory(); syncUI(); } else { $('#ageOut').textContent = AGE_NAME(a); $('#name').value = P.name; } change('all'); }
+document.querySelectorAll('#ageT .chip').forEach(b => b.addEventListener('click', () => setAge(+b.dataset.v)));
+$('#n-ageS').addEventListener('input', e => setAge(+e.target.value, true)); $('#n-ageS').addEventListener('change', e => setAge(+e.target.value));
+$('#ageSix').addEventListener('click', () => {
+  const ripe = ripeOf(), list = SX.AGES.map(([a]) => ({ ...P, ...atAge(ripe, a) })), g = $('#ageGrid'); g.textContent = '';
+  SX.AGES.forEach(([a, l], i) => {
+    const card = document.createElement('div'); card.className = 'vcard'; card.tabIndex = 0; card.setAttribute('role', 'button'); card.setAttribute('aria-label', 'Open this moment: ' + l);
+    const ph = document.createElement('div'); ph.className = 'ph'; ph.textContent = 'Growing…'; card.append(ph); const cap = document.createElement('div'); cap.className = 'cap'; const t = document.createElement('span'); t.className = 'l'; t.textContent = l; cap.append(t); card.append(cap);
+    const open = () => { P = { ...P, ...JSON.parse(JSON.stringify(list[i])), ripe: a ? JSON.parse(JSON.stringify(ripe)) : undefined }; pushHistory(); syncUI(); change('all'); };
+    card.addEventListener('click', open); card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }); g.append(card);
+  });
+  fillCards(g, list, true);
+});
+// ---------- work by hand: pick a tool, then click or draw on the fruit ----------
+const HAND = { tool: null, sel: -1, set: {} }, DRAWS = ['press', 'pull', 'knife', 'rub'];
+const handStart = t => { const S = Math.min(P.width, P.height * 1.2), d = { press: [.13, .06], pull: [.13, .11], pinch: [.17, .08], flat: [.22, .04], knife: [.016, .016], bite: [.2, .13], rub: [.18, 0] }[t]; return HAND.set[t] || { r: Math.max(t === 'knife' ? 1.5 : 4, +(S * d[0]).toFixed(1)), m: t === 'rub' ? 12 : Math.max(1, +(S * d[1]).toFixed(1)), a: t === 'pinch' ? 90 : 0 }; };
+$('#handT').innerHTML = '<button class="chip" data-v="">Turn around</button>' + Object.entries(FX.TOUCH).map(([k, l]) => `<button class="chip" data-v="${k}">${l}</button>`).join('') + '<button class="chip" data-v="open" id="handOpen">Burst it here</button>';
+document.querySelectorAll('#handT .chip').forEach(b => b.addEventListener('click', () => { HAND.tool = b.dataset.v || null; HAND.sel = -1; if (HAND.tool && view !== 'porcelain') setView('porcelain'); syncHand(); }));
+const handCur = () => HAND.sel >= 0 && P.touches[HAND.sel] ? P.touches[HAND.sel] : HAND.tool && HAND.tool !== 'open' ? { t: HAND.tool, ...handStart(HAND.tool) } : null;
+for (const [k, id] of [['r', 'handR'], ['m', 'handM'], ['a', 'handA']]) {
+  const el = $('#n-' + id);
+  el.addEventListener('input', () => { const c = handCur(); if (!c) return; const v = +el.value; HAND.set[c.t] = { ...handStart(c.t), [k]: v }; if (HAND.sel >= 0) { P.touches = P.touches.map((t, i) => i === HAND.sel ? { ...t, [k]: v } : t); HAND.set[c.t] = { r: P.touches[HAND.sel].r, m: P.touches[HAND.sel].m, a: P.touches[HAND.sel].a }; change('hand'); } syncHand(); });
+  el.addEventListener('change', () => { if (HAND.sel >= 0) pushHistory(); });
+}
+function syncHand() {
+  const list = Array.isArray(P.touches) ? P.touches : [], c = handCur(); if (HAND.sel >= list.length) HAND.sel = -1; if (HAND.tool === 'open' && P.kind === 'branch') HAND.tool = null; $('#handOpen').hidden = P.kind === 'branch';
+  document.querySelectorAll('#handT .chip').forEach(b => b.setAttribute('aria-pressed', (HAND.tool || '') === b.dataset.v)); $('#view').style.cursor = HAND.tool ? 'crosshair' : '';
+  $('#handSet').hidden = !c; if (c) { const kn = c.t === 'knife'; $('#n-handR').max = kn ? 20 : 120; $('#n-handR').min = kn ? 1 : 3; $('#n-handR').value = c.r; $('#no-handR').textContent = n1(c.r) + ' mm'; $('#n-handM').max = c.t === 'rub' ? 30 : kn ? 20 : 80; $('#n-handM').value = c.m; $('#no-handM').textContent = c.t === 'rub' ? n1(c.m) : n1(c.m) + ' mm'; $('#n-handA').value = c.a || 0; $('#no-handA').textContent = (c.a || 0) + '°'; $('#l-handR').textContent = kn ? 'Width' : 'Size'; $('#l-handM').textContent = c.t === 'rub' ? 'Strength' : c.t === 'pull' || c.t === 'pinch' ? 'Height' : 'Depth'; $('#r-handA').hidden = !(c.t === 'pinch' || c.t === 'bite' || kn && (HAND.sel < 0 || c.pts.length === 1)); }
+  $('#handNote').textContent = !HAND.tool ? list.length ? 'Tap a touch below to change it, or pick a tool to add another.' : 'Pick a tool, then work on the fruit in the big view.' : HAND.tool === 'open' ? 'Click where the fruit should burst. The crack centres on that spot.' : (DRAWS.includes(HAND.tool) ? 'Click on the fruit, or draw along it.' : 'Click on the fruit.') + ' Drag beside it to turn it.';
+  const box = $('#handList'), key = list.map(t => t.t).join() + '|' + HAND.sel; if (box._k !== key) { box._k = key; box.textContent = ''; list.forEach((t, i) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = (i + 1) + ' ' + FX.TOUCH[t.t]; b.setAttribute('aria-pressed', i === HAND.sel); b.addEventListener('click', () => { HAND.sel = HAND.sel === i ? -1 : i; HAND.tool = null; syncHand(); }); box.append(b); }); }
+  $('#handDel').hidden = HAND.sel < 0; $('#handClear').hidden = !list.length; markTouch();
+}
+$('#handDel').addEventListener('click', () => { P.touches = P.touches.filter((_, i) => i !== HAND.sel); HAND.sel = -1; pushHistory(); syncHand(); change('hand'); });
+$('#handClear').addEventListener('click', () => { P.touches = []; HAND.sel = -1; pushHistory(); syncHand(); change('hand'); });
+// what lies under the pointer, in the form's own millimetres
+let ray = null, handMark = null, handLine = null;
+function handHit(e) { if (!formMesh || groupMode) return null; ray = ray || new THREE.Raycaster(); const r = $('#view').getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera); const h = ray.intersectObject(formMesh, false)[0]; if (!h) return null; const p = formMesh.worldToLocal(h.point.clone()); return p.z < 0.5 ? null : { p, n: h.face.normal.clone() }; }
+function handNormal(h, r) { // the direction of the surface around the spot, without its fine skin
+  const g = formMesh.geometry, A = g.attributes.position.array, N = g.attributes.normal.array, r2 = r * r, s = [0, 0, 0]; for (let i = 0; i < A.length; i += 3) { const d = (A[i] - h.p.x) ** 2 + (A[i + 1] - h.p.y) ** 2 + (A[i + 2] - h.p.z) ** 2; if (d > r2 || N[i] * h.n.x + N[i + 1] * h.n.y + N[i + 2] * h.n.z < 0.1) continue; const w = 1 - d / r2; s[0] += w * N[i]; s[1] += w * N[i + 1]; s[2] += w * N[i + 2]; }
+  const l = Math.hypot(...s); return l > 0 ? s.map(v => v / l) : [h.n.x, h.n.y, h.n.z]; }
+const handPt = (h, r) => { const W = P.width / 2 * form.k, H = P.height * form.k, n = handNormal(h, Math.max(3, r * .7) * form.k); return [h.p.x / W, h.p.y / W, h.p.z / H, ...n].map(v => +v.toFixed(4)); };
+function ringAt(p, n, r) { if (!handMark) { handMark = new THREE.Mesh(new THREE.RingGeometry(.94, 1, 56), new THREE.MeshBasicMaterial({ color: 0x2fae8a, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: .9 })); handMark.renderOrder = 9; group.add(handMark); } handMark.visible = true; handMark.scale.setScalar(r); handMark.position.copy(p); handMark.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); }
+function markTouch() { if (!group || !form) return; const t = HAND.sel >= 0 ? P.touches[HAND.sel] : null; if (!t || view !== 'porcelain' || groupMode) { if (handMark) handMark.visible = false; return; } const q = t.pts[t.pts.length >> 1], W = P.width / 2 * form.k, H = P.height * form.k; ringAt(new THREE.Vector3(q[0] * W, q[1] * W, q[2] * H), new THREE.Vector3(q[3], q[4], q[5]), Math.max(t.r, 4) * form.k); }
+function drawPath(L) { if (handLine) { group.remove(handLine); handLine.geometry.dispose(); handLine = null; } if (!L || L.length < 2) return; handLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(L), new THREE.LineBasicMaterial({ color: 0x2fae8a, depthTest: false })); handLine.renderOrder = 9; group.add(handLine); }
+{
+  const cv = $('#view'); let st = null, moveQ = false;
+  const quit = () => { st = null; drawPath(null); controls.enabled = true; };
+  cv.addEventListener('pointerdown', e => {
+    if (st) { quit(); return; } if (!HAND.tool || !is2() || groupMode || !form || e.button !== 0 || !e.isPrimary) return; const h = handHit(e); if (!h) return; // beside the fruit: turn it as usual
+    e.stopImmediatePropagation(); e.preventDefault(); controls.enabled = false; cv.setPointerCapture(e.pointerId); st = { id: e.pointerId, hits: [h], x: e.clientX, y: e.clientY };
+  }, true);
+  cv.addEventListener('pointermove', e => {
+    if (!HAND.tool || moveQ) return; if (!st && e.buttons) return; moveQ = true; requestAnimationFrame(() => { moveQ = false; if (!HAND.tool || !form || HAND.sel >= 0 && !st) return; const h = handHit(e), c = handCur() || { r: 8 }; if (!h) { if (handMark && !st) handMark.visible = false; return; } ringAt(h.p, h.n, Math.max(c.r, 2) * form.k);
+      if (st && DRAWS.includes(HAND.tool)) { const l = st.hits[st.hits.length - 1].p; if (l.distanceTo(h.p) > Math.max(1.5, c.r * (HAND.tool === 'knife' ? .8 : .3)) * form.k) { st.hits.push(h); drawPath(st.hits.map(q => q.p)); } } });
+  });
+  cv.addEventListener('pointercancel', () => { if (st) quit(); });
+  cv.addEventListener('pointerup', e => {
+    if (!st || e.pointerId !== st.id) return; const S = st; quit(); if (!form) return; const T = HAND.tool;
+    if (T === 'open') { const h = S.hits[0], n = handNormal(h, 12 * form.k), dir = Math.round((Math.atan2(n[1], n[0]) * 180 / Math.PI + 360) % 360), at = Math.min(.75, Math.max(.3, h.p.z / form.H)); if (P.splitT !== 'burst') document.querySelector('#openT button[data-v=burst]').click(); P.splitDir = dir; P.splitAt = +at.toFixed(2); HAND.tool = null; pushHistory(); syncUI(); change('all'); return; }
+    let L = S.hits; for (let q = 0; q < 2 && L.length > 3; q++) L = L.map((h, i) => i && i < L.length - 1 ? { n: h.n, p: h.p.clone().multiplyScalar(.5).addScaledVector(L[i - 1].p, .25).addScaledVector(L[i + 1].p, .25) } : h); while (L.length > 40) L = L.filter((_, i) => i % 2 === 0 || i === L.length - 1);
+    const c = handStart(T); P.touches = [...(P.touches || []), { t: T, pts: L.map(h => handPt(h, c.r)), r: c.r, m: c.m, a: c.a }].slice(-60); HAND.sel = P.touches.length - 1; pushHistory(); syncHand(); change('hand');
+  });
+}
 // discover: six random inventions as thumbnails
 let DISC = [];
 const discover = mode => {
-  DISC = []; const seen = new Set(); while (DISC.length < 6) { const G = SX.randomGenome(rnd, mode); if (mode && seen.has(G.parents[0].k)) continue; seen.add(G.parents[0].k); DISC.push({ G, p: { ...P, ...fromGenome(G) } }); }
+  DISC = []; const seen = new Set(); while (DISC.length < 6) { const G = SX.randomGenome(rnd, mode); if (mode && seen.has(G.parents[0].k)) continue; seen.add(G.parents[0].k); DISC.push({ G, p: { ...P, ...fromGenome(G), touches: [], sag: 0, foldMm: 0, age: 0, ripe: undefined } }); }
   const g = $('#discGrid'); g.textContent = '';
   DISC.forEach((d, i) => {
     const card = document.createElement('div'); card.className = 'vcard'; card.tabIndex = 0; card.setAttribute('role', 'button'); card.setAttribute('aria-label', 'Open ' + d.p.name);
