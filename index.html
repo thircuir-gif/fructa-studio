@@ -3568,15 +3568,15 @@ function floretSkin(p, B, W, bkey, o) {
 const DEF = {
   eng: 2, kind: 'round', height: 200, width: 200, depthRatio: 1, seed: 1,
   prof: null, dipTop: 0, dipTopW: 0.55, dipBase: 0, dipBaseW: 0.5,
-  lobeN: 0, lobeMm: 0, lobeSharp: 0.5, lobeVar: 0.4, lobeWaist: 0, lobeTop: 0, lobeBase: 0, lobeSpin: 0, lobeBias: 0,
-  cleftMm: 0, cleftW: 14, cleftDir: 40, bendDeg: 0, bendAt: 0, lop: 0.025, lumpMm: 0.6, lumpGap: 45,
+  lobeN: 0, lobeMm: 0, lobeSharp: 0.5, lobeVar: 0.4, lobeWaist: 0, lobeTop: 0, lobeBase: 0, lobeSpin: 0, lobeBias: 0, lobeWild: 0,
+  cleftMm: 0, cleftW: 14, cleftDir: 40, cleftFade: 0, bendDeg: 0, bendAt: 0, lop: 0.025, lumpMm: 0.6, lumpGap: 45,
   k1: 'none', k1gap: 10, k1mm: 0, k1point: 0.5, k1stretch: 1, k1var: 0.5, k1rib: 0, k1lo: 0, k1hi: 1, k1fade: 0.15,
   k2: 'none', k2gap: 10, k2mm: 0, k2point: 0.5, k2stretch: 1, k2var: 0.5, k2rib: 0, k2lo: 0, k2hi: 1, k2fade: 0.15,
-  poreMm: 0, poreGap: 3, dotMm: 0, dotGap: 8, striaMm: 0, striaN: 60, russet: 0, grainMm: 0,
-  calyx: 0, calyxLenMm: 25, calyxMm: 2, calyxSharp: 0.5, calyxW: 0.5, calyxCurl: 0,
+  k1form: 0, k2form: 0, poreMm: 0, poreGap: 3, dotMm: 0, dotGap: 8, striaMm: 0, striaN: 60, russet: 0, grainMm: 0,
+  calyx: 0, calyxLenMm: 25, calyxMm: 2, calyxSharp: 0.5, calyxW: 0.5, calyxCurl: 0, calyxForm: 0,
   dents: 0, dentMm: 3, wrinkMm: 0, wrinkGap: 9, scars: 0,
   leafN: 9, leafRib: 15, leafReach: 0.7, leafStep: 1.8,
-  branchN: 11, branchGirth: 1, branchAngle: 60, branchRings: 0.5, branchFlat: true,
+  branchN: 11, branchGirth: 1, branchAngle: 60, branchRings: 0.5, branchFlat: true, branchPack: 0, stemCrown: 0,
   splitT: 'none', splitDir: 90, splitDeg: 90, splitAt: 0.55, splitTilt: 12, splitOff: 0, splitLen: 0.75, splitMm: 60, splitDeep: 22, splitLip: 2, splitRag: 0.5,
   sag: 0, foldMm: 0, foldN: 9, age: 0, touches: [],
   inK: 'flesh', inMm: 1, inRind: 4, inSeed: 7, inN: 6, inOpen: 0.45, inAt: 0.48,
@@ -3614,14 +3614,19 @@ function profile(p) { // dense outline in mm with arc length; index 3 = lowest r
 const firstS = (O, r) => { for (let i = 0; i < O.pts.length; i++) if (O.pts[i][0] >= r) return O.L[i] / O.Lt; return 0.02; };
 const lastS = (O, r) => { for (let i = O.pts.length - 1; i >= 0; i--) if (O.pts[i][0] >= r) return O.L[i] / O.Lt; return 0.98; };
 
-function ribsOf(n, jit, seed) { // uneven lobes: position across the lobe 0..1, its index, its own strength
-  const r = rng(seed * 31 + 5), b = []; for (let i = 0; i < n; i++) b.push((i + jit * 0.75 * (r() - 0.5)) / n * TAU); b.push(b[0] + TAU); const amp = b.map(() => r());
-  return th => { let x = mod(th - b[0], TAU) + b[0], i = Math.min(n - 1, Math.max(0, Math.floor((x - b[0]) / TAU * n))); while (i > 0 && x < b[i]) i--; while (i < n - 1 && x >= b[i + 1]) i++; return [(x - b[i]) / (b[i + 1] - b[i]), i, amp[i]]; };
+function ribsOf(n, jit, seed, wild) { // uneven lobes: position across the lobe 0..1, its index, its own strength, how far its two creases are closed
+  const r = rng(seed * 31 + 5), b = []; for (let i = 0; i < n; i++) b.push((i + jit * 0.75 * (r() - 0.5)) / n * TAU);
+  let shut = null; if (wild > 0) { const q = rng(seed * 47 + 3), w = b.map(() => Math.exp(wild * 1.5 * (q() - 0.5))), sum = w.reduce((a, v) => a + v, 0); let a = b[0]; for (let i = 0; i < n; i++) { b[i] = a; a += w[i] / sum * TAU; } shut = w.map(() => q() < 0.32 * wild ? 0.45 + 0.4 * q() : 0.16 * wild * q()); }
+  b.push(b[0] + TAU); const amp = b.map(() => r());
+  return th => {
+    let x = mod(th - b[0], TAU) + b[0], i = Math.min(n - 1, Math.max(0, Math.floor((x - b[0]) / TAU * n))); while (i > 0 && x < b[i]) i--; while (i < n - 1 && x >= b[i + 1]) i++; const u = (x - b[i]) / (b[i + 1] - b[i]); if (!shut) return [u, i, amp[i], 0];
+    const o = u < 0.5 ? mod(i - 1, n) : (i + 1) % n, c = sstep(0, 0.5, Math.min(u, 1 - u)); return [u, i, (amp[i] + amp[o]) / 2 + (amp[i] - amp[o]) / 2 * c, u < 0.5 ? shut[i] : shut[(i + 1) % n]];
+  };
 }
 // the bare body: surface point for angle th and outline position s, before the axis is bent
 function bodyOf(p) {
   const O = profile(p), R = O.R, seed = p.seed || 1, r = rng(seed * 101 + 7), n = Math.round(p.lobeN || 0), on = n >= 2 && Math.abs(p.lobeMm) > 0;
-  const rib = n >= 2 ? ribsOf(n, p.lobeVar, seed) : null, sh = clamp(p.lobeSharp, -1, 1), A = p.lobeMm / R, vr = clamp(p.lobeVar, 0, 1);
+  const rib = n >= 2 ? ribsOf(n, p.lobeVar, seed, p.lobeWild || 0) : null, sh = clamp(p.lobeSharp, -1, 1), A = p.lobeMm / R, vr = clamp(p.lobeVar, 0, 1);
   const ph = Array.from({ length: 8 }, () => r() * TAU), spin = (p.lobeSpin || 0) * Math.PI / 180, cd = (p.cleftDir || 0) * Math.PI / 180, bi = p.lobeBias || 0;
   const cross = u => sh >= 0 ? Math.pow(Math.max(0, Math.sin(Math.PI * u)), 2 - 1.58 * sh) : 1 - Math.pow(Math.abs(Math.cos(Math.PI * u)), 2 + 1.9 * sh); // creases .. waves .. ridges
   const thOf = (th, s) => th - spin * s + (n ? 0.32 * vr / Math.max(n, 4) * (Math.sin(6 * s + ph[0] + 2 * th) + 0.5 * Math.sin(11 * s + ph[1] - th)) : 0);
@@ -3629,13 +3634,17 @@ function bodyOf(p) {
   const surf = (th, s) => {
     const q = O.at(s); let rr = q[0], z = q[1];
     if (on) {
-      const [u, , a] = rib(thOf(th, s)), e = cross(u), hs = clamp((s - O.sLow) / (O.sCrest - O.sLow), 0, 1);
+      const [u, , a, m] = rib(thOf(th, s)), e = m + (1 - m) * cross(u), hs = clamp((s - O.sLow) / (O.sCrest - O.sLow), 0, 1);
       const env = sstep(0, 0.09, s) * (1 - 0.55 * sstep(O.sCrest + 0.02, 1, s)) * (1 - p.lobeWaist * Math.exp(-(((hs - 0.45) / 0.22) ** 2))) * (bi ? Math.exp(bi * 2 * (hs - 0.5)) / Math.exp(Math.abs(bi)) : 1);
       rr *= Math.max(0.12, 1 + env * (A * (e * (1 + vr * 0.8 * (a - 0.5)) - 1) + 0.3 * A));
       if (p.lobeTop) z += (e - 1 + vr * 0.9 * (a - 0.5) * e) * p.lobeTop * win(s, O.sCrest, 0.17);
       if (p.lobeBase) z -= (e - 1 + vr * 0.9 * (a - 0.5) * e) * p.lobeBase * win(s, O.sLow, 0.15) * sstep(0, 0.05, s);
     }
-    if (p.cleftMm) { const d = wrapPi(th - cd - spin * s) * Math.max(q[0], R * 0.12) / Math.max(1, p.cleftW), k = Math.exp(-d * d) * sstep(0.08, 0.3, s); rr -= Math.min(rr * 0.6, p.cleftMm * k * (1 - 0.7 * sstep(O.sCrest, 1, s))); z -= p.cleftMm * 0.8 * k * win(s, O.sCrest, 0.16); }
+    if (p.lobeWild) rr *= 1 - 0.09 * p.lobeWild * Math.max(0, Math.cos(th - ph[6])) ** 3 * win(s, (O.sLow + O.sCrest) / 2, 0.42); // the side it lay on
+    if (p.cleftMm && p.cleftFade > 0) { // a seam line: clearest at the stem, wandering a little, gone before the base
+      const F = p.cleftFade, d = (wrapPi(th - cd - spin * s) * Math.max(q[0], R * 0.12) + p.cleftW * 0.9 * vnoise(s * 4.5, seed * 0.7, 2, seed + 55)) / Math.max(1, p.cleftW), k = (0.55 * Math.exp(-d * d) + 0.45 * Math.exp(-Math.abs(d) * 2.6)) * sstep(0.1 + 0.42 * F, 0.45 + 0.42 * F, s) * (1 - 0.6 * sstep(O.sCrest, 1, s));
+      rr -= Math.min(rr * 0.6, p.cleftMm * k) - p.cleftMm * 0.35 * Math.exp(-((d - 2.4) ** 2) / 3) * sstep(0.2, 0.6, s) * (1 - sstep(O.sCrest, 1, s)); z -= p.cleftMm * 0.7 * k * win(s, O.sCrest, 0.16);
+    } else if (p.cleftMm) { const d = wrapPi(th - cd - spin * s) * Math.max(q[0], R * 0.12) / Math.max(1, p.cleftW), k = Math.exp(-d * d) * sstep(0.08, 0.3, s); rr -= Math.min(rr * 0.6, p.cleftMm * k * (1 - 0.7 * sstep(O.sCrest, 1, s))); z -= p.cleftMm * 0.8 * k * win(s, O.sCrest, 0.16); }
     if (p.lop) { const e = sstep(0, 0.12, s) * (1 - sstep(0.9, 1, s)); rr *= 1 + e * p.lop * (Math.cos(th - ph[2]) + 0.6 * Math.cos(2 * th - ph[3]) * (s + 0.3)); z += p.lop * R * 0.9 * Math.cos(th - ph[4]) * win(s, O.sCrest, 0.2); }
     if (p.foldMm) { const a = Math.max(3, p.foldN) / 5, n1 = vnoise(Math.cos(th) * a + 7, Math.sin(th) * a, s * a * 0.5 + 0.3 * Math.sin(th * 2 + ph[5]), seed * 5 + 71), n2 = vnoise(Math.cos(th) * a * 2.1, Math.sin(th) * a * 2.1 + 4, s * a * 1.15, seed * 5 + 72), e = sstep(0.03, 0.2, s) * flat(s) * (1 - sstep(0.93, 1, s)), c = Math.pow(Math.max(0, 1 - Math.abs(n1) * 3.1), 1.7) + 0.45 * Math.pow(Math.max(0, 1 - Math.abs(n2) * 3.4), 1.8) - 0.22; rr -= Math.min(rr * 0.45, p.foldMm * c * e * (0.7 + 0.5 * vnoise(Math.cos(th), Math.sin(th), s * 2, seed + 73))); } // folds of a drying skin
     return [rr, z];
@@ -3699,8 +3708,13 @@ function layer(p, B, W, bkey, q, salt) { // q: 'k1' or 'k2'
     if (T === 'spikes') { const e1 = 1 + 1.6 * pt; f = (x, y, z) => { S.q(x, y, z, o); const e = fe(); return mm * (1 - vr * 0.45 + vr * 0.9 * rnd(S, o[2], 0)) * (0.5 * e + 0.5 * Math.pow(e, e1)); }; }
     else if (T === 'plates') f = (x, y, z) => { S.q(x, y, z, o); const e = fe(); return mm * (0.62 * sstep(0, 0.34, e) * (1 - vr * 0.5 + vr * rnd(S, o[2], 0)) + 0.55 * pt * Math.pow(e, 2.4)) + 0.05 * mm * vnoise(x / 3.2, y / 3.2, z / 3.2, seed); };
     else if (T === 'beads') f = (x, y, z) => { S.q(x, y, z, o); const e = fe(), h = 1 - vr * 0.8 + vr * 1.1 * rnd(S, o[2], 0); return mm * h * (sstep(0, 0.62, e) * (1 - 0.35 * pt) + 0.35 * pt * e * e); };
+    else if (T === 'net' && p[q + 'form']) { // a raised cork cord: every cell closes, the cord swells where cells meet
+      const w = g * (0.1 + 0.1 * (1 - pt)), jg = g * 0.22, qg = 1.3 / g; f = (x, y, z) => { S.q(x + jg * vnoise(x * qg, y * qg, z * qg, seed + 1), y + jg * vnoise(x * qg, y * qg, z * qg, seed + 2), z + jg * vnoise(x * qg, y * qg, z * qg, seed + 4), o); const n = vnoise(x / g / 1.6, y / g / 1.6, z / g / 1.6, seed + 5), e = (o[1] - o[0]) / 2 / (w * (1 + 0.45 * vr * n)); if (e >= 1.5) return 0; return mm * (1 + 0.35 * vr * n) * (e < 0.8 ? Math.sqrt(1 - e * e) : 0.6 * (1 - sstep(0.4, 1.5, e)) / (1 - sstep(0.4, 1.5, 0.8))) * (1 + 0.1 * vnoise(x / 1.9, y / 1.9, z / 1.9, seed + 6)); };
+    }
     else if (T === 'net') { const w = g * (0.05 + 0.12 * (1 - pt)); f = (x, y, z) => { const j = g * 0.3, q = 1.7 / g, a = x + j * vnoise(x * q, y * q, z * q, seed + 1), b = y + j * vnoise(x * q, y * q, z * q, seed + 2), c = z + j * vnoise(x * q, y * q, z * q, seed + 4); S.q(a, b, c, o); const e = (o[1] - o[0]) / (w * (0.75 + 0.6 * vnoise(x / g / 1.3, y / g / 1.3, z / g / 1.3, seed + 5))); return mm * (1 - vr * 0.5 + vr * 0.6 * vnoise(x / g / 1.7, y / g / 1.7, z / g / 1.7, seed + 3)) * Math.exp(-e * e); }; }
     else if (T === 'horns' || T === 'warts') { const rr = g * (T === 'horns' ? 0.52 : 0.42), keep = T === 'horns' ? 1 : 1 - vr * 0.45, e1 = 1 + 2.4 * pt; f = (x, y, z) => { S.q(x, y, z, o); const k = rnd(S, o[2], 0); if (rnd(S, o[2], 1) > keep) return 0; const u = o[0] / (rr * (1 - vr * 0.45 + vr * 0.7 * k)); return u >= 1 ? 0 : mm * (1 - vr * 0.5 + vr * k) * (T === 'horns' ? 0.75 * Math.pow(1 - u, e1) + 0.25 * kern(u) : (1 - pt) * Math.pow(1 - u * u, 1.5) + pt * Math.pow(1 - u, 1.7)); }; }
+    else if (T === 'seeds' && p[q + 'form']) f = (x, y, z) => { // a small drop, point up, lying in a soft dimple
+      S.q(x, y, z, o); const u = o[0] / g; if (u > 0.5) return 0; const k = 0.88 + 0.24 * rnd(S, o[2], 0), dz = z - S.Z[o[2]], v = dz / (g * 0.19 * k), c = Math.sqrt(Math.max(0, o[0] * o[0] - dz * dz)), wd = g * 0.115 * k * (v > 0 ? 1 - 0.55 * v : 1), e = (c / wd) ** 2 + v * v; return -mm * (0.95 - 0.3 * vr * rnd(S, o[2], 2)) * kern(u / 0.5) + (e < 1 ? mm * (0.55 + 0.3 * pt) * Math.sqrt(1 - e) : 0); };
     else if (T === 'seeds') f = (x, y, z) => { S.q(x, y, z, o); const u = o[0] / g, h = 1 - vr * 0.3 + vr * 0.6 * rnd(S, o[2], 0); return -mm * kern(u / 0.46) + mm * (0.9 + pt) * h * Math.pow(Math.max(0, 1 - (u / 0.2) ** 2), 0.7); };
     else f = (x, y, z) => { S.q(x, y, z, o); if (rnd(S, o[2], 1) < vr * 0.5) return 0; const k = 0.6 + 0.8 * rnd(S, o[2], 0), u = o[0] / (g * 0.2 * k); if (u > 2.2) return 0; const dz = (z / st - S.Z[o[2]]) / (g * 0.2 * k); return mm * k * (-Math.exp(-u * u * 2.2) + pt * 0.9 * Math.exp(-((Math.hypot(u, 0) - 0.95) ** 2) * 9) * sstep(-0.2, 0.7, dz)); };
   } else if (T === 'eyes') { // golden-angle lattice: flat hexagon-like eyes, each with a small pointed bract
@@ -3803,7 +3817,18 @@ function skinOf(p, B, W, bkey) {
     if (p.wrinkMm > 0) { const w = vnoise(x / 26, y / 26, z / 60, sd + 25) * 2.2, a = th / TAU * Math.max(5, Math.round(TAU * R * 0.8 / wg)) + w + 0.8 * vnoise(x / 9, y / 9, z / 22, sd + 26), q = Math.abs(a - Math.round(a)) * 2, nn = sstep(-0.35, 0.45, vnoise(x / 34, y / 34, z / 50, sd + 27)); d -= p.wrinkMm * nn * (Math.exp(-((q / 0.36) ** 2)) - 0.3); }
     for (const D of dent) { const u = Math.hypot(x - D[0], y - D[1], z - D[2]) / D[3]; if (u < 1.4) d -= p.dentMm * D[4] * (kern(u) - 0.12 * Math.exp(-((u - 1.05) ** 2) * 40)); }
     for (const D of scar) { const e = Math.hypot(x - D[0], y - D[1], (z - D[2]) * (0.4 + 0.12 * D[5])) + 3 * vnoise(x / 3, y / 3, z / 3, D[5] | 0); if (e < D[3]) d += 0.2 * sstep(D[3], D[3] - 3, e) * (0.5 + 0.8 * vnoise(x / 1.8, y / 1.8, z / 3.4, 77)); }
-    if (cal) { // sepals lying on the shoulder, from the stem outwards
+    if (cal && p.calyxForm) { // sepals as pieces of their own: a full rounded lobe or a thin point, each with a soft edge all round, one over the next
+      const dT = (sTop - s) * arc, H = clamp(p.calyxSharp, 0, 1), gr = 2.6; let best = 0, near = 9, E1 = 0;
+      if (dT < p.calyxLenMm * 1.6) for (let i = 0; i < nC; i++) {
+        const c = cal[i], ln = p.calyxLenMm * c.l, y = Math.max(0, dT), t = y / ln; if (y > ln + gr) continue; const rl = Math.max(Rl, 3), wm = ln * (0.1 + 0.55 * p.calyxW), qd = wrapPi(th - c.a) * rl - ln * (0.25 * c.sk * t * t + 0.05 * Math.sin(t * 5 + i * 2.1) * t) - wm * 0.08 * vnoise(t * 5, i * 3.7, 1, sd + 62), aq = Math.abs(qd); if (aq > wm * 1.05 + gr) continue;
+        if (!c.o) { const tm = 0.6 - 0.42 * H, p1 = 2.1 - 0.9 * H, p2 = 0.5 + 0.65 * H; c.o = Array.from({ length: 41 }, (_, e) => { const t = Math.sin(e / 40 * Math.PI / 2); return [t * ln, wm * (0.5 + 0.5 * sstep(0, tm, t)) * Math.pow(Math.max(0, 1 - Math.pow(Math.max(0, t - tm) / (1 - tm), p1)), p2)]; }); }
+        let dm = 1e9, hw = 0; for (let e = 1; e < 41; e++) { const a = c.o[e - 1], b = c.o[e], ux = b[0] - a[0], uy = b[1] - a[1], w = clamp(((y - a[0]) * ux + (aq - a[1]) * uy) / Math.max(1e-9, ux * ux + uy * uy), 0, 1); dm = Math.min(dm, Math.hypot(y - a[0] - ux * w, aq - a[1] - uy * w)); if (y >= a[0] && y < b[0]) hw = a[1] + uy * (y - a[0]) / ux; }
+        if (aq >= hw) { near = Math.min(near, dm); continue; }
+        near = 0; const ed = 0.7 + p.calyxMm * (1.25 - 0.6 * H), xe = dm / ed, e = dm >= ed ? 1 : 1 - Math.pow(1 - xe * xe / (xe + 0.07) * 1.07, 2.1), x = aq / wm; if (e > E1) E1 = e;
+        const lift = p.calyxCurl * (H > 0.4 ? t * t * (1 - sstep(0.72, 1, t)) * 1.9 : t * t * (0.55 + 0.45 * x)), over = (i % 2 ? 0.38 : 0) * p.calyxMm * (1 - 0.6 * H * t), h = (p.calyxMm * (1 - 0.45 * H * t) + over + lift + 0.2 * p.calyxMm * Math.exp(-((qd / (1 + 0.5 * p.calyxMm)) ** 2)) * (1 - t) * (0.3 + 0.7 * H) + p.calyxMm * 0.16 * vnoise(x * 3 + i * 7, t * 4, i, sd + 61)) * e; if (h > best) best = h;
+      }
+      if (near < gr) { d = d * (1 - 0.7 * E1) + best - Math.min(1.1, 0.2 * p.calyxMm) * (1 - H) * sstep(gr, 0, near) * (1 - E1); if (best > 0) SKX[1] = best; } // the fruit gives way a little under a lobe's edge
+    } else if (cal) { // sepals lying on the shoulder, from the stem outwards
       const dT = (sTop - s) * arc; let best = 0;
       if (dT < p.calyxLenMm * 1.6) {
         for (const c of cal) {
@@ -3890,6 +3915,50 @@ function touchField(p, g, bare, k) {
         : (x, y, z) => { if (!L.has(x, y, z)) return G(x, y, z); const q = L.near(x, y, z), n = q.n, d = L.shape(q, x, y, z) * fz(z); return d ? G(x - n[0] * d, y - n[1] * d, z - n[2] * d) : G(x, y, z); };
   }
   return { g: cur, up };
+}
+
+// ---------- crowns: the hollow cup of a pomegranate, the leaf tuft of a pineapple; each is a separate piece with its own mold ----------
+const crownRows = (NR, H, R, at, NC, p, k) => { // at(th, u) -> [radius, height] for u from the foot to the middle of the top
+  const n = NC * NR, rho = new Float64Array(n), phi = new Float64Array(n), zo = new Float64Array(n), z = new Float64Array(NR), S = Float64Array.from({ length: NR }, (_, j) => j / (NR - 1)); let hi = 0, bj = 0, br = 0, minR = 1e9;
+  for (let j = 0; j < NR; j++) { let m = 0, s = 0; for (let i = 0; i < NC; i++) { const th = i / NC * TAU, q = at(th, j / NR), id = j * NC + i; rho[id] = Math.max(0.05, q[0]) * k; phi[id] = th; zo[id] = q[1] * k; m += zo[id]; s += rho[id]; hi = Math.max(hi, zo[id]); if (!j) minR = Math.min(minR, rho[id]); } z[j] = m / NC; for (let i = 0; i < NC; i++) zo[j * NC + i] -= z[j]; if (s > br) { br = s; bj = j; } }
+  const e = at(0, 1), want = p.opening / 2 * k;
+  return { eng: 2, ring: true, p: Object.assign({}, DEF, p), NC, NR, rho, phi, zo, rho0: rho.slice(), phi0: phi.slice(), zo0: zo.slice(), cx: new Float64Array(NR), cy: new Float64Array(NR), z, k, H: hi, Wh: R * k, S, ts: S, sCrest: S[bj], sLow: 0, pole: [0, 0, e[1] * k], tilt: 0, seat: false, seatR: 0, baseMinR: minR, spareR: Math.min(want, minR * 0.92), spareClamped: want > minR * 0.92, spareH: Math.max(8, p.spareHeight) };
+};
+function crownForm(p, NC, NR) {
+  const k = 1 / (1 - p.shrink / 100), H = p.stemH, R = p.stemD / 2, r = rng((p.seed || 1) * 37 + 9), sd = (p.seed || 1) * 3; let f;
+  if (p.stemCrown === 2) {
+    // whorls of long leaves, one inside the other: up the outside to the tips, down the inside to the foot of the next whorl
+    NC = Math.round(NC * 1.35); NR = Math.round(NR * 1.5); const n = clamp(Math.round(p.stemTeeth), 5, 12), fl = clamp(p.stemFlare, 0, 1.5), W = 4;
+    const V = [0, 0.13, 0.29, 0.46, 0.6], TP = [0.6, 0.74, 0.88, 1], RF = [0.92, 0.7, 0.45, 0.2], OUT = [1, 0, 0, 0], T0 = [0.12, 0.3, 0.5, 0.7], wh = [];
+    for (let w = 0; w < W; w++) { const m = [n, Math.round(n * 0.9), Math.max(4, Math.round(n * 0.62)), 3][w]; wh.push({ m, t: Array.from({ length: m }, (_, i) => ({ a: (i + w * 0.5 + 0.12 * (r() - 0.5)) / m * TAU, l: w === W - 1 ? 0.72 + 0.28 * (i ? r() * 0.8 : 1) : w ? 0.74 + 0.3 * r() : 0.56 + 0.5 * r(), o: 0.4 + 1 * r() })) }); }
+    const tip = (w, th) => { const q = wh[w], gap = Math.PI / q.m; let b = 0, o = 0, s = 0, x0 = 1; for (const t of q.t) { const x = Math.abs(wrapPi(th - t.a)) / gap / (w ? 1 : 1); if (x < 1) { const y = Math.pow(1 - x, 0.52) * t.l; if (y > b) { b = y; x0 = x; } } const g = Math.exp(-((x / 0.75) ** 2)); o += t.o * g; s += g; } const f = [0.05, 0.22, 0.42, 0.5][w]; return [Math.sqrt(b * b + f * f) / Math.sqrt(1 + f * f), o / Math.max(1e-6, s), x0]; }; // the gaps between the inner leaves end in a round floor
+    const outR = (w, h, o, x) => { const t = Math.max(0, h - T0[w]) / (TP[w] - T0[w]); return R * (RF[w] - (w ? 0.2 : 0.05) * Math.max(0, h - V[w]) + fl * OUT[w] * o * Math.pow(t, 1.35) * (1 - 0.12 * t) + (w ? 0.03 * (1 - x) * (1 - x) : 0.05 * (1 - x) * (1 - x) * sstep(0, 0.1, h))); };
+    const at = (th, u) => {
+      const v = clamp(u, 0, 0.99999) * W, w = Math.floor(v), c = v - w, [b, o, x] = tip(w, th), rim = Math.min(TP[w], V[w] + 0.03 + (TP[w] - V[w] - 0.03) * b), thk = h => R * (0.045 + (w ? 0.3 : 0.12) * Math.max(0, TP[w] - h) * (w ? 1 : 2));
+      if (c <= 0.53) { const h = V[w] + (rim - V[w]) * Math.min(1, c / 0.5), e = Math.max(0, (c - 0.5) / 0.03), foot = w ? 0 : R * 0.2 * Math.exp(-((h / 0.035) ** 2)); return [outR(w, h, o, x) + foot - thk(rim) * 0.5 * e, (h + 0.004 * Math.sin(Math.PI * e)) * H]; }
+      const q = (c - 0.53) / 0.47, lo = V[w + 1], qz = Math.min(1, q / 0.8), h = rim + (Math.min(lo, rim) - rim) * qz; if (w === W - 1) { const r1 = outR(w, rim, o, x) - thk(rim) * 0.5; return [r1 * (1 - q), (rim + (0.84 - rim) * Math.pow(q, 0.8)) * H]; }
+      const [, o2, x2] = tip(w + 1, th), r1 = Math.min(outR(w, h, o, x) - thk(h), outR(w, rim, o, x) - thk(rim) * 0.5), r2 = outR(w + 1, lo, o2, x2), z = rim >= lo ? h : rim + (lo - rim) * qz; return [r1 + (r2 - r1) * Math.max(0, (q - 0.8) / 0.2), z * H];
+    };
+    f = crownRows(NR, H, R, at, NC, p, k); { let m = 0; for (let i = 0; i < NC; i++) m += f.z[NR - 1] + f.zo[(NR - 1) * NC + i]; f.pole[2] = m / NC; }
+  } else {
+    NC = Math.round(NC * 1.25); const n = clamp(Math.round(p.stemTeeth), 4, 9), fl = clamp(p.stemFlare, 0, 1.5), gap = 0.5 * TAU / n, tips = Array.from({ length: n }, (_, i) => ({ a: (i + 0.26 * (r() - 0.5)) / n * TAU, l: 0.8 + 0.2 * r(), out: 0.7 + 0.6 * r(), sk: 0.3 * (r() - 0.5) }));
+    const tip = th => { let b = 0, o = 0, s = 0; for (const t of tips) { const x = Math.abs(wrapPi(th - t.a)) / gap / 1.06, w = Math.max(0, 1 - x); if (w > 0) { const y = Math.pow(w, 0.85) * t.l; if (y > b) b = y; } const g = Math.exp(-((x / 0.8) ** 2)); o += t.out * g; s += g; } return [b, o / Math.max(1e-6, s)]; };
+    const cup = 0.36, wall = Math.max(1.5, R * 0.1), a = 0.52, b = 0.8, out = (h, o, th) => R * (1 + 0.1 * Math.exp(-((h / 0.12) ** 2)) - 0.16 * Math.sin(Math.PI * Math.min(1, h / 0.8)) + fl * o * 0.62 * Math.pow(Math.max(0, h - 0.18), 1.7) + 0.018 * vnoise(Math.cos(th) * 3, Math.sin(th) * 3, h * 3, sd));
+    const at = (th, u) => {
+      const [t, o] = tip(th), rim = 0.52 + 0.48 * t, thk = h => wall * (1 + 1.5 * sstep(rim, cup, h)); // a thin edge, thicker toward the floor
+      if (u <= a) { const h = rim * u / a; return [out(h, o, th), h * H]; }
+      const flr = cup * 0.94, r1 = out(rim, o, th), edge = wall * 0.55;
+      if (u <= a + 0.05) { const v = (u - a) / 0.05 * Math.PI / 2; return [r1 - edge * (1 - Math.cos(v)) - 0, rim * H + 0.5 * edge * Math.sin(v)]; }
+      if (u <= b) { const v = (u - a - 0.05) / (b - a - 0.05), h = rim + (flr - rim) * v, r0 = Math.min(out(h, o, th) - thk(h), r1 - edge - (rim - h) * H * 0.12); return [Math.max(R * 0.3, r0 + (r1 - edge - r0) * (1 - sstep(0, 0.12, v))), h * H + 0.5 * edge * (1 - v)]; }
+      const v = (u - b) / (1 - b), r0 = Math.max(R * 0.3, Math.min(out(flr, o, th) - thk(flr), r1 - edge - (rim - flr) * H * 0.12)), q = r0 * (1 - v); // the floor, with the dry stubs of the stamens
+      return [q, H * (flr - 0.05 * sstep(0, 0.5, v)) + 0.055 * H * sstep(0.1, 0.4, v) * (0.5 + vnoise(q * Math.cos(th) / R * 7, q * Math.sin(th) / R * 7, 3, sd + 5)) * (v > 0.995 ? 0 : 1)];
+    };
+    f = crownRows(NR, H, R, at, NC, p, k); let m = 0; for (let i = 0; i < NC; i++) m += f.z[NR - 1] + f.zo[(NR - 1) * NC + i]; f.pole[2] = m / NC;
+  }
+  if (p.stemCrown === 2) f.capJ = Math.ceil(0.51 * NR / 4); // everything inside the outer whorl leaves upward
+  const tl = p.stemCrown === 2 ? 0 : Math.tan(clamp(p.stemTilt || 0, 0, 40) * Math.PI / 180), d = (p.stemDir || 0) * Math.PI / 180, bd = 0; // the crown leans a little
+  if (tl || bd) { for (let j = 0; j < NR; j++) { const h = f.z[j] / f.H, s = f.z[j] * tl * sstep(0, 0.3, h) + bd * f.H * h * h; f.cx[j] = s * Math.cos(d); f.cy[j] = s * Math.sin(d); } f.pole[0] = f.cx[NR - 1]; f.pole[1] = f.cy[NR - 1]; }
+  return f;
 }
 
 // ---------- opened fruits: a burst rind, a wedge or half taken away, or a flat cut across, with the inside modelled as relief ----------
@@ -4099,7 +4168,7 @@ function partOf(sc, i, NC, n) { let c = i; if (c < sc[0]) c += NC; else if (c >=
 
 // smallest spacing worth meshing for this design, fired mm
 function detail(p) {
-  let g = 3; for (const q of ['k1', 'k2']) { const T = p[q], a = p[q + 'gap'] * Math.min(1, p[q + 'stretch'] || 1); if (T === 'none' || !p[q + 'mm']) continue; g = Math.min(g, T === 'leaves' ? 0.6 : T === 'florets' ? 0.55 : T === 'spear' || T === 'husk' ? 0.55 : T === 'bracts' ? 0.6 : T === 'net' ? a * 0.05 : T === 'seeds' ? a * 0.06 : a * 0.07); }
+  let g = 3; for (const q of ['k1', 'k2']) { const T = p[q], a = p[q + 'gap'] * Math.min(1, p[q + 'stretch'] || 1); if (T === 'none' || !p[q + 'mm']) continue; g = Math.min(g, T === 'leaves' ? 0.6 : T === 'florets' ? 0.55 : T === 'spear' || T === 'husk' ? 0.55 : T === 'bracts' ? 0.6 : T === 'net' ? a * (p[q + 'form'] ? 0.06 : 0.05) : T === 'seeds' ? a * (p[q + 'form'] ? 0.045 : 0.06) : a * 0.07); }
   if (p.poreMm > 0) g = Math.min(g, p.poreGap * 0.24); if (p.dotMm > 0) g = Math.min(g, 0.45); if (p.grainMm > 0 || p.russet > 0) g = Math.min(g, 0.45); if (p.striaMm > 0) g = Math.min(g, 0.8); if (p.calyx >= 3) g = Math.min(g, 0.8); if (p.wrinkMm > 0) g = Math.min(g, 1);
   if (isOpen(p)) g = Math.min(g, clamp(p.inSeed * 0.08, 0.35, 0.8));
   return clamp(g, 0.35, 1.6);
@@ -4111,7 +4180,7 @@ function gridFor(p, h, cap) { // columns and rows for a vertex spacing of h mm, 
 }
 
 // ---------- the form ----------
-const bodyKey = p => ['prof', 'height', 'width', 'dipTop', 'dipTopW', 'dipBase', 'dipBaseW', 'lobeN', 'lobeMm', 'lobeSharp', 'lobeVar', 'lobeWaist', 'lobeTop', 'lobeBase', 'lobeSpin', 'lobeBias', 'cleftMm', 'cleftW', 'cleftDir', 'lop', 'seed', 'depthRatio', 'foldMm', 'foldN'].map(k => JSON.stringify(p[k])).join() + (isOpen(p) ? 'o' : '');
+const bodyKey = p => ['prof', 'height', 'width', 'dipTop', 'dipTopW', 'dipBase', 'dipBaseW', 'lobeN', 'lobeMm', 'lobeSharp', 'lobeVar', 'lobeWaist', 'lobeTop', 'lobeBase', 'lobeSpin', 'lobeBias', 'lobeWild', 'cleftMm', 'cleftW', 'cleftDir', 'cleftFade', 'lop', 'seed', 'depthRatio', 'foldMm', 'foldN'].map(k => JSON.stringify(p[k])).join() + (isOpen(p) ? 'o' : '');
 let GSC = { k: '', w: null };
 const notesOf = (p, N) => { const k1d = new Float32Array(N), cal = new Float32Array(N), loc = p.k1 === 'bracts' ? new Float32Array(N * 3) : null; return { k1d, cal, loc, note: (id, w) => { k1d[id] = w * SKX[0]; cal[id] = SKX[1]; if (loc) { loc[id * 3] = SKX[2]; loc[id * 3 + 1] = SKX[3]; loc[id * 3 + 2] = SKX[4]; } } }; };
 function buildForm(p0, NC, NR) {
@@ -4187,7 +4256,7 @@ function analyze(f) {
   const { NC, NR, phi } = f, p = f.p, B = normals(f, true), F = normals(f, false), sd = Math.sin(p.draft * Math.PI / 180);
   if (f.cut) { const an = planCut(f, B, F); f.marks = p.seamMarks === false ? null : an.seams.sig[0].slice(); classify(f, an, F); an.before = an.lockPct; an.added = 0; return an; }
   const jc = f.S.findIndex(s => s >= f.sCrest), jC = jc < 0 ? NR : jc, jl = f.S.findIndex(s => s >= f.sLow), m = new Float64Array(NR); for (let j = 0; j < NR; j++) { let s = 0; for (let i = 0; i < NC; i++) s += B.N[(j * NC + i) * 3 + 2]; m[j] = s / NC; }
-  let jTop = Math.min(NR, jC); while (jTop > NR * 0.4 && m[jTop - 1] > 0.62) jTop--; if (jTop > NR - 3) jTop = NR;
+  let jTop = Math.min(NR, jC); while (jTop > NR * 0.4 && m[jTop - 1] > 0.62) jTop--; if (jTop > NR - 3) jTop = NR; if (f.capJ) jTop = f.capJ;
   let jBot = Math.max(0, jl); while (jBot < NR * 0.4 && m[jBot + 1] < -0.62) jBot++; if (jBot < 3) jBot = 0;
   const al = new Float32Array(NC * NR), hz = new Float32Array(NC * NR); for (let i = 0; i < al.length; i++) { al[i] = Math.atan2(B.N[i * 3 + 1], B.N[i * 3]); hz[i] = Math.hypot(B.N[i * 3], B.N[i * 3 + 1]); }
   const sj = Math.max(1, Math.round((jTop - jBot) / 70)), si = Math.max(1, Math.round(NC / 120)), cost = (n, a0) => { const sl = TAU / n; let l = 0, t = 0; for (let j = jBot; j < jTop; j += sj) for (let i = 0; i < NC; i += si) { const id = j * NC + i, c = Math.cos(al[id] - (a0 + (Math.floor(mod(phi[id] - a0, TAU) / sl) + 0.5) * sl)); t += B.w[id]; if (c < 0.02) l += B.w[id]; } return l / Math.max(1e-9, t) * 100; };
@@ -4210,7 +4279,7 @@ function analyze(f) {
   const an = { table, seams: { N: n, phi0: pk.phi0, psi, sig }, jTop, jBot, hasTop: jTop < NR, hasBot: jBot > 0 }; an.parts = n + (an.hasTop ? 1 : 0) + (an.hasBot ? 1 : 0); return an; };
   let pk; if (p.moldMode === 'fixed') pk = table.find(t => t.N === Math.round(p.moldParts)) || best(clamp(Math.round(p.moldParts), 2, 8)); else { const mn = Math.min(...table.map(t => t.lock)), rough = p.k1 === 'florets' && p.k1mm > 8 ? Math.min(p.k1point >= 0.5 ? 6 : 5, Math.round(p.moldMax)) : 2; pk = table.find(t => t.N >= rough && t.lock <= Math.max(0.1, mn + 0.15)) || table[table.length - 1]; }
   // the plan that leaves the least behind an edge wins, the one with fewer parts when they are close
-  let an = seamsFor(pk, jTop, jBot); if (p.rel !== 0) { const tries = [], tops = new Set([jTop]); let j6 = Math.min(NR, jC); while (j6 > NR * 0.4 && m[j6 - 1] > 0.3) j6--; if (j6 < NR - 3) tops.add(j6); tops.add(NR - 2); for (const q of [0.03, 0.06, 0.1, 0.15]) { const j = f.S.findIndex(v => v >= f.S[NR - 1] - q * (f.S[NR - 1] - f.S[0])); if (j > jC * 0.7 && j < NR - 2) tops.add(j); } if (jTop < NR) tops.add(NR);
+  let an = seamsFor(pk, jTop, jBot); if (p.rel !== 0) { const tries = [], tops = new Set([jTop]); if (!f.capJ) { let j6 = Math.min(NR, jC); while (j6 > NR * 0.4 && m[j6 - 1] > 0.3) j6--; if (j6 < NR - 3) tops.add(j6); tops.add(NR - 2); for (const q of [0.03, 0.06, 0.1, 0.15]) { const j = f.S.findIndex(v => v >= f.S[NR - 1] - q * (f.S[NR - 1] - f.S[0])); if (j > jC * 0.7 && j < NR - 2) tops.add(j); } if (jTop < NR) tops.add(NR); }
     const mn = Math.min(...table.map(t => t.lock)), Ns = p.moldMode === 'fixed' ? [pk] : table.filter(t => t.N >= 3 && t.lock <= mn + 1.2 || t === pk).sort((a, b) => a.lock - b.lock).slice(0, 4).concat(pk.N < 8 && p.moldMax >= 8 ? [] : []); if (!Ns.includes(pk)) Ns.push(pk); const T = thinned(f); let best = null;
     let bbot = jBot; const test = (q, jt, jb = bbot) => { const a = seamsFor(q, jt, jb); classify(f, a, F); a.block = blockShare(f, a, T) + a.lockPct; tries.push(a); if (!best || a.block < best.block) best = a; return a.block; };
     let bj = jTop, bb = 1e9; for (const jt of tops) { const b = test(pk, jt); if (b < bb - (jt === jTop ? 0 : 0.05)) { bb = b; bj = jt; } } { let j3 = Math.max(0, jl); while (j3 < NR * 0.4 && m[j3 + 1] < -0.3) j3++; const bots = new Set([2]); if (j3 >= 3) bots.add(j3); if (jBot) bots.add(0); if (bb > 0.02) for (const jb of bots) if (jb !== jBot) { const b = test(pk, bj, jb); if (b < bb - 0.05) { bb = b; bbot = jb; } } } for (const q of Ns) if (q !== pk) test(q, bj); const lx = f.pole[0] - f.cx[0], ly = f.pole[1] - f.cy[0]; if (Math.hypot(lx, ly) > 0.12 * f.H && p.moldMode !== 'fixed' && best.block > 0.02) { const az = mod(Math.atan2(ly, lx), TAU); for (const n of [2, 4, 6]) if (n <= p.moldMax) for (const jt of new Set([bj, NR, NR - 2])) { test({ N: n, phi0: mod(az, TAU / n), lock: 0 }, jt); tries[tries.length - 1].lean = true; } } for (const a of tries) { const t = table.find(q => q.N === a.seams.N); if (t && !(t.block < a.block)) t.block = a.block; } an = tries.filter(a => a.block <= best.block + 0.03).sort((a, b) => a.parts - b.parts || a.block - b.block)[0]; const L = tries.filter(a => a !== an).sort((a, b) => a.block - b.block), l = L.filter(a => a.lean); an.others = [l[0], L.find(a => !a.lean), l[1], L.filter(a => !a.lean)[2]].filter(Boolean); }
@@ -4332,7 +4401,7 @@ function clearSeat(f, an) { if (!f.seat || !an.hasTop) return; const { NC, NR } 
 // without a base part the side parts slide out over the foot: it has to be level, and nothing may hang below it
 function levelFoot(f, an) { if (an.hasBot) return; const { NC, NR } = f, z0 = f.z[0]; let sp = 0; for (let i = 0; i < NC; i++) sp = Math.max(sp, Math.abs(f.zo[i])); const reach = Math.max(4, sp * 2.5); for (let i = 0; i < NC; i++) { const d = f.zo[i]; let l = 0; f.zo[i] = 0; for (let j = 1; j < NR >> 1; j++) { const a = j * NC + i, b = a - NC; l += Math.hypot(f.rho[a] - f.rho[b], f.z[j] + f.zo[a] - f.z[j - 1] - f.zo[b]); const w = sstep(reach, 0, l); if (!w) break; f.zo[a] -= d * w; } for (let j = 1; j < NR >> 1; j++) { const a = j * NC + i, z = f.z[j] + f.zo[a]; if (z < z0 + 0.001 * j) f.zo[a] = z0 + 0.001 * j - f.z[j]; } } }
 // a tip that hooks over faces sideways or down: it leans back just enough for the top cap to lift off
-function faceUp(f, an) { if (!an.hasTop) return; const { NC, NR } = f, l = (NR - 1) * NC, p = i => { const q = l + i % NC; return [f.cx[NR - 1] + f.rho[q] * Math.cos(f.phi[q]), f.cy[NR - 1] + f.rho[q] * Math.sin(f.phi[q]), f.z[NR - 1] + f.zo[q]]; }, n = [0, 0, 0], c = [0, 0, 0]; let R = 0; for (let i = 0; i < NC; i++) { const a = p(i), b = p(i + 1); n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]); for (let e = 0; e < 3; e++) c[e] += a[e] / NC; } const u = unit3(n), h = Math.hypot(u[0], u[1]); if (u[2] > 0.3 || h < 0.1) return; for (let i = 0; i < NC; i++) R = Math.max(R, Math.hypot(...p(i).map((v, e) => v - c[e]))); const s = Math.min(3, Math.tan(Math.asin(clamp(-u[2] / Math.hypot(...u), -1, 0.99)) + 0.32)), dx = u[0] / h, dy = u[1] / h, run = Math.max(18, 6 * R);
+function faceUp(f, an) { if (!an.hasTop || f.capJ) return; const { NC, NR } = f, l = (NR - 1) * NC, p = i => { const q = l + i % NC; return [f.cx[NR - 1] + f.rho[q] * Math.cos(f.phi[q]), f.cy[NR - 1] + f.rho[q] * Math.sin(f.phi[q]), f.z[NR - 1] + f.zo[q]]; }, n = [0, 0, 0], c = [0, 0, 0]; let R = 0; for (let i = 0; i < NC; i++) { const a = p(i), b = p(i + 1); n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]); for (let e = 0; e < 3; e++) c[e] += a[e] / NC; } const u = unit3(n), h = Math.hypot(u[0], u[1]); if (u[2] > 0.3 || h < 0.1) return; for (let i = 0; i < NC; i++) R = Math.max(R, Math.hypot(...p(i).map((v, e) => v - c[e]))); const s = Math.min(3, Math.tan(Math.asin(clamp(-u[2] / Math.hypot(...u), -1, 0.99)) + 0.32)), dx = u[0] / h, dy = u[1] / h, run = Math.max(18, 6 * R);
   for (let j = NR - 1, len = 0; j > NR >> 1; j--) { if (j < NR - 1) len += Math.hypot(f.cx[j] - f.cx[j + 1], f.cy[j] - f.cy[j + 1], f.z[j] - f.z[j + 1]); const w = sstep(run, 0, len); if (!w) break; for (let i = 0; i < NC; i++) { const id = j * NC + i, z = f.z[j] + f.zo[id], m = -s * w * clamp(z - c[2], -5 * R, 5 * R), x = f.rho[id] * Math.cos(f.phi[id]) + dx * m, y = f.rho[id] * Math.sin(f.phi[id]) + dy * m; f.rho[id] = Math.hypot(x, y); f.phi[id] += wrapPi(Math.atan2(y, x) - f.phi[id]); } } if (f.seat) f.pole = [c[0], c[1], c[2]]; }
 // the finished surface is looked at once more, on two other maps; a spot that still catches gives way, one at a time
 function mend(f, an, dirs) {
@@ -4375,12 +4444,12 @@ function settle(f) {
   const met = []; for (const a of [an, ...(an.others || [])]) {
     if (a !== an && met.includes(a.block)) continue; met.push(a.block); // the same plan twice
     if (a !== an) { for (const k of keep) f[k].set(S[k]); f.pole = pole.slice(); f.H = H; f.marks = f.p.seamMarks === false ? null : a.seams.sig[0].slice(); classify(f, a, F); a.before = a.lockPct; a.added = 0; }
-    ease(f, a); release(f, a); classify(f, a); if (!best || a.left < best.a.left) { best = { a, pole: f.pole.slice(), H: f.H, marks: f.marks }; for (const k of keep) best[k] = f[k].slice(); } if (a.left < 0.05 || a.left > 0.6) break;
+    ease(f, a); release(f, a); classify(f, a); if (!best || a.left < best.a.left) { best = { a, pole: f.pole.slice(), H: f.H, marks: f.marks }; for (const k of keep) best[k] = f[k].slice(); } if (a.left < (f.capJ ? 0.4 : 0.05) || a.left > 0.6) break;
   }
   if (f.rho !== best.rho) for (const k of keep) f[k].set(best[k]); f.pole = best.pole; f.H = best.H; f.marks = best.marks; const b = best.a; again(f, b, true); b.lockPct = b.left; b.eased = true; delete b.others; return b;
 }
 // a design worked so deep that no part could let go of it: the marks, folds and fillings are held back a step at a time, never more than needed
-const EASED = new Map(), OLDB = FC.buildForm, grown = (p, NC, NR) => p.eng === 2 && !p._stem ? buildForm(p, NC, NR) : asRing(OLDB(p, NC, NR)); // designs of the older builder follow the rule too, once asked
+const EASED = new Map(), OLDB = FC.buildForm, grown = (p, NC, NR) => p.eng === 2 && !p._stem ? buildForm(p, NC, NR) : p._stem && p.stemCrown ? crownForm(p, NC, NR) : asRing(OLDB(p, NC, NR)); // designs of the older builder follow the rule too, once asked
 function gentler(p, l) { if (!l) return p; const a = [1, 0.65, 0.4, 0.2][l], q = { ...p }, d = p.age ? 1 : 0; if (touchesOf(p).length) q.touches = p.touches.map(t => t.t === 'rub' ? t : { ...t, m: t.m * a }); if (isOpen(p)) { q.inMm = (p.inMm === undefined ? 1 : p.inMm) * a; q.splitRag = (p.splitRag || 0) * a; } if (p.foldMm) q.foldMm = p.foldMm * a; if (p.sag) q.sag = p.sag * (0.5 + a / 2); for (const k of p.eng === 2 ? ['k1mm', 'k2mm', 'wrinkMm', 'dents'] : ['scaleMm', 'wartMm', 'calyxMm', 'grooveMm', 'ribMm', 'fingerDepth', 'netMm', 'poreMm', 'bumpHeight', 'lobeDepth', 'relief']) if (p[k]) q[k] = p[k] * (0.45 + 0.55 * a); return q; }
 function made(p, NC, NR) { // builds and settles a ring form
   if (p.kind === 'branch' && p.rel !== 0) { const k = 1 / (1 - p.shrink / 100), q = Object.assign({}, DEF, p); return branchMade(p, NR > 1 ? NC * NR : Math.round(branchArea(q) * k * k / (NC * NC * 0.87))); }
@@ -4402,7 +4471,7 @@ function asRing(f) { const n = f.NC * f.NR, z = () => new Float64Array(n), p = O
 // ---------- branching bodies: ginger hands (growth from the Rhizoma engine) and fingered citrons ----------
 let BRC = { k: '', v: null };
 function branchBody(p) {
-  const key = ['kindB', 'branchN', 'branchGirth', 'branchAngle', 'branchRings', 'seed', 'height', 'width', 'opening', 'spareHeight', 'shrink'].map(k => p[k]).join(); if (BRC.k === key) return BRC.v;
+  const key = ['kindB', 'branchPack', 'branchN', 'branchGirth', 'branchAngle', 'branchRings', 'seed', 'height', 'width', 'opening', 'spareHeight', 'shrink'].map(k => p[k]).join(); if (BRC.k === key) return BRC.v;
   const k = 1 / (1 - p.shrink / 100); let v;
   if (p.kindB === 'fingers') v = fingerBody(p, k);
   else {
@@ -4420,6 +4489,7 @@ function branchBody(p) {
 }
 // Buddha's hand: a citron body that splits into curling fingers
 function fingerBody(p, k) {
+  if (p.branchPack) return handBody(p, k);
   const r = rng(p.seed * 53 + 11), H = p.height * k, R = p.width / 2 * k * 0.62, n = clamp(Math.round(p.branchN), 3, 22), chains = [], g = p.branchGirth;
   const zB = H * 0.3, body = [[0, 0, R * 0.5, R * 0.62], [0, 0, zB * 0.5, R * 0.86], [0, 0, zB, R * 0.93], [0, 0, zB * 1.5, R * 0.75]]; chains.push(body);
   for (let i = 0; i < n; i++) {
@@ -4433,6 +4503,24 @@ function fingerBody(p, k) {
   }
   const v = chainBody(chains, p, k, 9, 2.5), sd = p.seed * 11;
   v.skin = (x, y, z, I) => { const a = I.c ? Math.atan2(I.v, I.u) : Math.atan2(y, x), nn = I.c ? 5 : Math.max(7, n), u = Math.abs((((a / TAU * nn + (I.c ? 0.25 : 0.7) * vnoise(x / 30, y / 30, z / 40, sd + I.c)) % 1) + 1) % 1 - 0.5) * 2; return (I.c ? 1.1 : 3.4 * sstep(8, 40, z)) * (I.c ? I.fade : 1) * (0.4 - Math.exp(-((u / (I.c ? 0.5 : 0.3)) ** 2))) + 1.3 * vnoise(x / 16, y / 16, z / 16, sd + 3); };
+  return v;
+}
+// the closed hand: thick fingers side by side, leaning on each other, their tips curling in; one or two stray outward
+function handBody(p, k) {
+  const r = rng(p.seed * 53 + 11), H = p.height * k, R = p.width / 2 * k, n = clamp(Math.round(p.branchN), 4, 22), g = p.branchGirth, chains = [], open = clamp((p.branchAngle - 60) / 20, -1, 1), swirl = (r() < 0.5 ? -1 : 1) * (0.25 + 0.35 * r()), nIn = n < 7 ? 1 : Math.round(n * 0.27), nOut = n - nIn, zB = H * 0.24;
+  chains.push([[0, 0, R * 0.3, R * 0.36], [0, 0, zB * 0.7, R * 0.56], [0, 0, zB * 1.2, R * 0.6], [0, 0, zB * 2, R * 0.36]]);
+  const ring = (m, i, inner) => {
+    const az = (i + 0.35 * (r() - 0.5) + (inner ? 0.5 : 0)) / m * TAU + (inner ? 0.4 : 0), stray = !inner && r() < 0.14 + 0.2 * Math.max(0, open), Rm = inner ? (m < 2 ? 0 : R * 0.26) : R * (0.68 + 0.1 * (r() - 0.5)), rr = (inner ? R * 0.27 : clamp(Math.PI * R * 0.7 / m * 1.0, R * 0.16, R * 0.34)) * g * (0.88 + 0.26 * r()), L = (inner ? 0.84 + 0.16 * r() : 0.52 + 0.44 * r()) * H, z0 = zB * (inner ? 1.2 : 0.62), N = 13, c = [], cl = 0.55 + 0.6 * r(), side = (r() - 0.5) * 1.1, w0 = r() * 6;
+    for (let e = 0; e <= N; e++) {
+      const t = e / N, belly = Math.sin(Math.PI * Math.min(1, 0.18 + 0.62 * t)), tipIn = sstep(0.5, 1, t); let rad = Rm * (0.5 + 0.5 * belly) * (1 + 0.3 * open * t) - (stray ? -R * 0.34 * t * t : R * 0.24 * cl * tipIn * (inner ? 0.3 : 1) * (1 - 0.6 * Math.max(0, open))); if (!inner) rad = Math.max(R * 0.12, rad);
+      const a = az + swirl * t * t + side * 0.5 * tipIn * (inner ? 1.5 : 0.7) + 0.05 * Math.sin(t * 7 + w0), z = z0 + (L - z0 - rr * 0.4) * (t - 1.2 * cl * Math.max(0, t - 0.72) ** 2 * (stray ? 1.4 : 1));
+      c.push([rad * Math.cos(a), rad * Math.sin(a), z, rr * (e === 0 ? 1.1 : (1.1 - 0.4 * t) * Math.pow(1 - 0.93 * Math.pow(t, 5), 0.5) * (1 + 0.05 * Math.sin(t * 8 + w0)))]);
+    }
+    chains.push(c);
+  };
+  for (let i = 0; i < nOut; i++) ring(nOut, i, false); for (let i = 0; i < nIn; i++) ring(nIn, i, true);
+  const v = chainBody(chains, p, k, 1.6, 2.5), sd = p.seed * 11;
+  v.skin = (x, y, z, I) => { const a = I.c ? Math.atan2(I.v, I.u) : Math.atan2(y, x), nn = I.c ? 6 : 9, u = Math.abs((((a / TAU * nn + 0.8 * vnoise(x / 26, y / 26, z / 60, sd + I.c)) % 1) + 1) % 1 - 0.5) * 2, on = sstep(-0.3, 0.5, vnoise(x / 30, y / 30, z / 45, sd + 7)); return (I.c ? 1.3 * I.fade : 1.5 * sstep(8, 40, z)) * on * (0.3 - Math.exp(-((u / 0.42) ** 2))) + 1.7 * vnoise(x / 17, y / 17, z / 17, sd + 3) + 0.6 * vnoise(x / 7, y / 7, z / 10, sd + 4); };
   return v;
 }
 // smooth union of tapering chains, cut flat at the base with a pour spare; also reports where a point sits along its nearest chain
@@ -4522,7 +4610,7 @@ function vary(parent, opt) {
   if (vs.size) { p.height = Math.round(clamp(p.height * (1 + 0.15 * a * J[31]), 40, 600)); p.width = Math.round(clamp(p.width * (1 + 0.12 * a * J[32]), 30, 450)); }
   const code = 'S' + opt.series + '-' + String(opt.index).padStart(2, '0'); p.name = (opt.baseName || parent.name) + ' · ' + code; p.variation = { code, series: opt.series, index: opt.index, strength: opt.strength, vary: vs, parent: opt.baseName || parent.name }; return p;
 }
-return { TOUCH, touchesOf, DEF, SKINS, INSIDES, SPLITS, isOpen, ease, profile, bodyOf, buildForm, formMesh, analyze, moldInfo, moldPieces, seamLines, bounds, vary, detail, gridFor, rng, scatter, branchBody, branchMade, release, settle, made, asRing, blockedOf, relDirs };
+return { TOUCH, touchesOf, DEF, SKINS, INSIDES, SPLITS, isOpen, ease, profile, bodyOf, buildForm, formMesh, analyze, moldInfo, moldPieces, seamLines, bounds, vary, detail, gridFor, rng, scatter, branchBody, branchMade, crownForm, release, settle, made, asRing, blockedOf, relDirs };
 })();
 
 // ===== Fructa 5 species: parents with real outlines, hybrids that inherit whole traits =====
@@ -4535,24 +4623,24 @@ const S0 = { stemFlare: 0.3, stemBend: 0.3, stemRibs: 0, stemEnd: 0.6, stemColla
 const CIT = { poreMm: 0.42, poreGap: 2.7, lumpMm: 0.8, lumpGap: 24 };
 const A = {
   // ---- gourds & squash ----
-  pumpkin: { life: 100, p: { height: 170, width: 270, prof: O(.42, .13, [[.74, .1], [.95, .3], [1, .5], [.96, .72], [.8, .91]], .5, .2), lobeN: 13, lobeMm: 20, lobeSharp: .72, lobeVar: .5, lobeTop: 12, lobeBase: 7, lop: .04, lumpMm: 1.2, lumpGap: 40, poreMm: .1, poreGap: 2.4, dotMm: .3, dotGap: 16, scars: 3, stemH: 50, stemD: 30, stemTipD: 24, stemFlare: .5, stemCollar: 26, stemRibs: 5, stemRibDepth: .22, stemBend: .5, stemTwist: 50 } },
-  kabocha: { life: 105, p: { height: 135, width: 225, prof: O(.4, .1, [[.76, .1], [.96, .3], [1, .52], [.95, .74], [.78, .92]], .48, .13), lobeN: 12, lobeMm: 5, lobeSharp: .35, lobeVar: .4, lobeTop: 4, lobeBase: 3, lumpMm: 1.6, lumpGap: 26, k1: 'warts', k1gap: 9, k1mm: 1.5, k1point: .1, k1var: .9, striaMm: .15, striaN: 60, grainMm: .1, stemH: 32, stemD: 34, stemTipD: 27, stemRibs: 0, stemGnarl: .5, stemCollar: 12, stemFlare: .2 } },
+  pumpkin: { life: 100, p: { height: 170, width: 270, prof: O(.42, .13, [[.74, .1], [.95, .3], [1, .5], [.96, .72], [.8, .91]], .5, .2), lobeN: 13, lobeMm: 20, lobeSharp: .72, lobeWild: 0.9, lobeVar: .5, lobeTop: 12, lobeBase: 7, lop: .04, lumpMm: 1.2, lumpGap: 40, poreMm: .1, poreGap: 2.4, dotMm: .3, dotGap: 16, scars: 3, stemH: 50, stemD: 30, stemTipD: 24, stemFlare: .5, stemCollar: 26, stemRibs: 5, stemRibDepth: .22, stemBend: .5, stemTwist: 50 } },
+  kabocha: { life: 105, p: { height: 135, width: 225, prof: O(.4, .1, [[.76, .1], [.96, .3], [1, .52], [.95, .74], [.78, .92]], .48, .13), lobeN: 12, lobeMm: 5, lobeSharp: .35, lobeWild: 0.7, lobeVar: .4, lobeTop: 4, lobeBase: 3, lumpMm: 1.6, lumpGap: 26, k1: 'warts', k1gap: 9, k1mm: 1.5, k1point: .1, k1var: .9, striaMm: .15, striaN: 60, grainMm: .1, stemH: 32, stemD: 34, stemTipD: 27, stemRibs: 0, stemGnarl: .5, stemCollar: 12, stemFlare: .2 } },
   butternut: { life: 220, p: { height: 330, width: 165, prof: O(.4, .025, [[.8, .06], [1, .22], [.9, .4], [.66, .56], [.62, .78]], .4, .02), lumpMm: 1.2, lumpGap: 60, bendDeg: 9, lop: .03, dotMm: .2, dotGap: 12, scars: 4, striaMm: .08, striaN: 50, stemH: 26, stemD: 30, stemTipD: 22, stemRibs: 5, stemCollar: 12, stemRibDepth: .2 } },
   bottleGourd: { life: 160, p: { height: 360, width: 200, prof: T(.62, .055, [[1, .23], [.9, .42], [.4, .57], [.54, .71], [.5, .85]], .2, .965), lumpMm: 1, lumpGap: 70, bendDeg: 7, lop: .025, scars: 5, dotMm: .15, dotGap: 14, stemH: 44, stemD: 17, stemTipD: 13, stemBend: .8, stemCollar: 8 } },
   swanGourd: { life: 380, p: { height: 430, width: 190, prof: T(.6, .05, [[1, .18], [.86, .34], [.34, .5], [.24, .68], [.25, .86]], .16, .97), bendDeg: 74, bendAt: .55, lumpMm: 1.1, lumpGap: 60, dotMm: .25, dotGap: 12, stemH: 26, stemD: 18, stemTipD: 13, stemCollar: 5 } },
-  pattypan: { life: 50, p: { height: 95, width: 225, prof: O(.34, .05, [[.6, .12], [.9, .36], [1, .52], [.88, .7], [.62, .9]], .36, .08), lobeN: 13, lobeMm: 15, lobeSharp: -.12, lobeVar: .35, lobeTop: 1, lumpMm: .8, stemH: 28, stemD: 24, stemTipD: 20, stemRibs: 5, stemCollar: 12, stemRibDepth: .2 } },
-  acorn: { life: 130, p: { height: 195, width: 175, prof: T(.14, .012, [[.55, .13], [.9, .35], [1, .58], [.92, .78], [.7, .93]], .42, .995, .965), lobeN: 10, lobeMm: 20, lobeSharp: .5, lobeVar: .22, lobeTop: 7, lumpMm: .8, stemH: 26, stemD: 24, stemTipD: 19, stemRibs: 5, stemCollar: 10, stemRibDepth: .2 } },
+  pattypan: { life: 50, p: { height: 95, width: 225, prof: O(.34, .05, [[.6, .12], [.9, .36], [1, .52], [.88, .7], [.62, .9]], .36, .08), lobeN: 13, lobeMm: 15, lobeSharp: -.12, lobeWild: 0.7, lobeVar: .35, lobeTop: 1, lumpMm: .8, stemH: 28, stemD: 24, stemTipD: 20, stemRibs: 5, stemCollar: 12, stemRibDepth: .2 } },
+  acorn: { life: 130, p: { height: 195, width: 175, prof: T(.14, .012, [[.55, .13], [.9, .35], [1, .58], [.92, .78], [.7, .93]], .42, .995, .965), lobeN: 10, lobeMm: 20, lobeSharp: .5, lobeWild: 0.55, lobeVar: .22, lobeTop: 7, lumpMm: .8, stemH: 26, stemD: 24, stemTipD: 19, stemRibs: 5, stemCollar: 10, stemRibDepth: .2 } },
   bitterMelon: { life: 200, p: { height: 340, width: 112, prof: T(.14, .01, [[.52, .12], [.9, .3], [1, .5], [.92, .7], [.6, .88]], .26, .97), lobeN: 9, lobeMm: 10, lobeSharp: -.2, lobeVar: .5, lobeSpin: 10, bendDeg: 14, k1: 'beads', k1gap: 9.5, k1mm: 6.5, k1point: .1, k1stretch: 1.9, k1var: .85, k2: 'beads', k2gap: 5.5, k2mm: 2.6, k2stretch: 1.2, k2var: .9, k2rib: -.7, lumpMm: 1.4, lumpGap: 40, stemH: 42, stemD: 16, stemTipD: 11, stemBend: .9, stemCollar: 5 } },
   chayote: { life: 120, p: { height: 170, width: 140, prof: O(.6, .14, [[.9, .1], [1, .28], [.93, .5], [.76, .72], [.58, .9]], .34, .045), lobeN: 5, lobeMm: 13, lobeSharp: .8, lobeVar: .5, lobeBias: -.5, lobeBase: 13, lumpMm: 1.5, lumpGap: 28, k1: 'warts', k1gap: 22, k1mm: 1.4, k1point: .6, k1var: .9, dotMm: .2, dotGap: 9, stemH: 18, stemD: 16, stemTipD: 12, stemCollar: 5 } },
   cucumber: { life: 320, p: { height: 340, width: 78, prof: T(.42, .02, [[.8, .08], [.98, .3], [1, .52], [.95, .74], [.7, .93]], .4, .985), lobeN: 7, lobeMm: 3.4, lobeSharp: .1, lobeVar: .5, bendDeg: 16, k1: 'warts', k1gap: 11, k1mm: 1.7, k1point: .75, k1var: .7, k1rib: .5, k1hi: .93, k1lo: .05, k1fade: .06, striaMm: .12, striaN: 34, lumpMm: .8, lumpGap: 50, stemH: 16, stemD: 16, stemTipD: 12, stemCollar: 3 } },
-  cantaloupe: { life: 150, p: { height: 185, width: 190, prof: O(.26, .025, [[.62, .09], [.93, .32], [1, .54], [.9, .78], [.62, .94]], .26, .03), lobeN: 10, lobeMm: 4, lobeSharp: .55, lobeVar: .2, k1: 'net', k1gap: 9.5, k1mm: 1.25, k1point: .55, k1var: .7, k2: 'net', k2gap: 22, k2mm: .7, k2point: .8, k2var: .9, lumpMm: .8, stemH: 20, stemD: 20, stemTipD: 16, stemCollar: 8 } },
+  cantaloupe: { life: 150, p: { height: 185, width: 190, prof: O(.26, .025, [[.62, .09], [.93, .32], [1, .54], [.9, .78], [.62, .94]], .26, .03), lobeN: 10, lobeMm: 4, lobeSharp: .55, lobeVar: .3, lobeWild: .6, k1: 'net', k1gap: 11, k1mm: 1.5, k1point: .55, k1var: .8, k1form: 1, lumpMm: .8, stemH: 20, stemD: 20, stemTipD: 16, stemCollar: 8 } },
   // ---- orchard ----
   apple: { life: 78, p: { height: 150, width: 170, prof: O(.4, .1, [[.68, .1], [.9, .3], [1, .55], [.96, .75], [.78, .93]], .5, .23, .3), lobeN: 5, lobeMm: 5, lobeSharp: -.2, lobeVar: .5, lobeBias: -.4, lobeTop: 4, lobeBase: 9, lop: .045, lumpMm: .7, lumpGap: 50, dotMm: .14, dotGap: 8, russet: .16, dents: 1, dentMm: 2, stemH: 48, stemD: 16, stemTipD: 14, stemFlare: .35, stemBend: .5, stemTilt: 12 } },
   pear: { life: 100, p: { height: 215, width: 145, prof: O(.4, .06, [[.86, .11], [1, .3], [.87, .5], [.56, .7], [.47, .87]], .27, .03), lobeN: 5, lobeMm: 3.5, lobeSharp: 0, lobeVar: .7, lobeBias: -.5, bendDeg: 10, lop: .06, lumpMm: 1.6, lumpGap: 32, dotMm: .18, dotGap: 6, russet: .4, grainMm: .05, dents: 2, dentMm: 1.6, stemH: 46, stemD: 16, stemTipD: 15, stemBend: .9, stemFlare: .5, stemCollar: 5, stemTilt: 10 } },
-  peach: { life: 72, p: { height: 160, width: 168, prof: O(.24, .025, [[.58, .08], [.92, .31], [1, .54], [.94, .77], [.74, .94]], .42, .15), cleftMm: 9, cleftW: 13, lop: .05, lumpMm: 1, lumpGap: 44, grainMm: .07, dents: 1, dentMm: 1.5, stemH: 14, stemD: 16, stemTipD: 14, stemCollar: 3 } },
-  plum: { label: 'Plum', group: 'Orchard', g: ['Prun', 'ella'], noun: 'plum', life: 55, p: { height: 165, width: 145, prof: O(.2, .012, [[.56, .08], [.92, .31], [1, .54], [.93, .77], [.7, .94]], .34, .07), cleftMm: 5.5, cleftW: 8, lop: .035, lumpMm: .6, dotMm: .12, dotGap: 8, stemH: 36, stemD: 16, stemTipD: 14, stemBend: .4 } },
-  pomegranate: { life: 90, p: { height: 170, width: 185, prof: O(.34, .03, [[.7, .1], [.95, .32], [1, .52], [.92, .76], [.66, .93]], .3, -.02), lobeN: 6, lobeMm: 7, lobeSharp: -.25, lobeVar: .6, lop: .05, lumpMm: 1.4, lumpGap: 30, dotMm: .12, dotGap: 5, russet: .3, dents: 2, dentMm: 2, stemH: 36, stemD: 40, stemTipD: 40, stemFlare: .55, stemTeeth: 6, stemBend: .1, stemTilt: 4 } },
-  persimmon: { life: 60, p: { height: 120, width: 185, prof: O(.28, .02, [[.66, .09], [.94, .32], [1, .54], [.95, .76], [.8, .92]], .56, .1), lobeN: 4, lobeMm: 7, lobeSharp: .1, lobeVar: .2, lobeTop: 4, lop: .02, lumpMm: .7, calyx: 4, calyxLenMm: 50, calyxMm: 3, calyxSharp: .3, calyxW: .5, calyxCurl: 5, stemH: 16, stemD: 17, stemTipD: 15, stemCollar: 6 } },
+  peach: { life: 72, p: { height: 160, width: 168, prof: O(.24, .025, [[.58, .08], [.92, .31], [1, .54], [.94, .77], [.74, .94]], .42, .15), cleftMm: 4.6, cleftW: 10, cleftFade: .8, lop: .05, lumpMm: 1, lumpGap: 44, grainMm: .07, dents: 1, dentMm: 1.5, stemH: 14, stemD: 16, stemTipD: 14, stemCollar: 3 } },
+  plum: { label: 'Plum', group: 'Orchard', g: ['Prun', 'ella'], noun: 'plum', life: 55, p: { height: 165, width: 145, prof: O(.2, .012, [[.56, .08], [.92, .31], [1, .54], [.93, .77], [.7, .94]], .34, .07), cleftMm: 1.3, cleftW: 3.6, cleftFade: .35, lop: .035, lumpMm: .6, dotMm: .12, dotGap: 8, stemH: 36, stemD: 16, stemTipD: 14, stemBend: .4 } },
+  pomegranate: { life: 90, p: { height: 170, width: 185, prof: O(.34, .03, [[.7, .1], [.95, .32], [1, .52], [.92, .76], [.66, .93]], .3, -.02), lobeN: 6, lobeMm: 7, lobeSharp: -.25, lobeVar: .6, lop: .05, lumpMm: 1.4, lumpGap: 30, dotMm: .12, dotGap: 5, russet: .3, dents: 2, dentMm: 2, stemH: 34, stemD: 38, stemTipD: 38, stemFlare: .6, stemTeeth: 6, stemCrown: 1, stemBend: .1, stemTilt: 4 } },
+  persimmon: { life: 60, p: { height: 120, width: 185, prof: O(.28, .02, [[.66, .09], [.94, .32], [1, .54], [.95, .76], [.8, .92]], .56, .1), lobeN: 4, lobeMm: 7, lobeSharp: .1, lobeVar: .2, lobeTop: 4, lop: .02, lumpMm: .7, calyx: 4, calyxLenMm: 50, calyxMm: 3.4, calyxSharp: .32, calyxW: .84, calyxCurl: 4, calyxForm: 1, stemH: 16, stemD: 17, stemTipD: 15, stemCollar: 6 } },
   fig: { life: 60, p: { height: 170, width: 145, prof: O(.26, .02, [[.7, .09], [.98, .28], [.97, .46], [.7, .67], [.4, .84]], .2, .012), lobeN: 13, lobeMm: 2.6, lobeSharp: -.1, lobeVar: .8, lop: .05, lumpMm: 1, lumpGap: 36, wrinkMm: .28, wrinkGap: 10, dotMm: .14, dotGap: 7, stemH: 22, stemD: 20, stemTipD: 17, stemCollar: 7, stemRibs: 5, stemRibDepth: .08 } },
   quince: { label: 'Quince', group: 'Orchard', g: ['Cydon', 'ia'], noun: 'quince', life: 95, p: { height: 190, width: 165, prof: O(.32, .07, [[.76, .11], [1, .33], [.96, .54], [.72, .76], [.5, .91]], .32, .07), lobeN: 6, lobeMm: 12, lobeSharp: -.05, lobeVar: .9, lobeBase: 6, lobeTop: 5, lop: .09, lumpMm: 3, lumpGap: 30, grainMm: .14, bendDeg: 8, stemH: 26, stemD: 16, stemTipD: 13 } },
   // ---- citrus ----
@@ -4561,19 +4649,19 @@ const A = {
   yuzu: { life: 65, p: { height: 135, width: 175, prof: O(.28, .07, [[.7, .1], [.96, .33], [1, .53], [.92, .75], [.68, .92]], .36, .09), ...CIT, poreMm: .9, poreGap: 4.4, lumpMm: 3.6, lumpGap: 15, lobeN: 9, lobeMm: 4, lobeSharp: .1, lobeVar: .9, lop: .06, k1: 'pits', k1gap: 14, k1mm: 1.2, k1point: 0, k1var: .8, scars: 3, stemH: 10, stemD: 16, stemTipD: 13, stemCollar: 5 } },
   kaffirLime: { life: 45, p: { height: 145, width: 122, prof: O(.16, .02, [[.55, .1], [.92, .33], [1, .53], [.87, .73], [.55, .9]], .28, .012), ...CIT, k1: 'beads', k1gap: 13, k1mm: 5.5, k1point: 0, k1var: .95, lumpMm: 3, lumpGap: 22, poreMm: .5, poreGap: 2.8, lop: .05, stemH: 10, stemD: 16, stemTipD: 13, stemCollar: 6 } },
   pomelo: { life: 160, p: { height: 250, width: 230, prof: O(.36, .05, [[.76, .1], [1, .33], [.96, .54], [.74, .77], [.46, .93]], .24, .02), ...CIT, poreMm: .38, poreGap: 2.5, lumpMm: 1.6, lumpGap: 50, lop: .035, stemH: 12, stemD: 20, stemTipD: 16, stemCollar: 6 } },
-  buddhasHand: { life: 180, p: { kind: 'branch', kindB: 'fingers', height: 250, width: 210, branchN: 15, branchGirth: 1, branchAngle: 60, prof: O(.4, .02, [[.8, .1], [1, .3], [.95, .5], [.8, .72], [.6, .9]], .3, -.02), poreMm: .42, poreGap: 2.8, lobeN: 9, lobeMm: 26, lobeSharp: .7, lobeVar: .7, lobeBias: .8, stemH: 0 } },
+  buddhasHand: { life: 180, p: { kind: 'branch', kindB: 'fingers', branchPack: 1, height: 235, width: 165, branchN: 14, branchGirth: 1, branchAngle: 60, prof: O(.4, .02, [[.8, .1], [1, .3], [.95, .5], [.8, .72], [.6, .9]], .3, -.02), poreMm: .42, poreGap: 2.8, lobeN: 9, lobeMm: 26, lobeSharp: .7, lobeVar: .7, lobeBias: .8, stemH: 0 } },
   // ---- exotic ----
   lychee: { life: 38, p: { height: 150, width: 138, prof: O(.2, .014, [[.6, .09], [.93, .32], [1, .52], [.93, .75], [.7, .92]], .38, .07), k1: 'plates', k1gap: 10, k1mm: 3.6, k1point: .75, k1var: .5, cleftMm: 1.8, cleftW: 5, lop: .04, stemH: 26, stemD: 16, stemTipD: 13, stemBend: .4, stemGnarl: .4 } },
   durian: { life: 260, p: { height: 280, width: 220, prof: O(.26, .012, [[.68, .1], [.95, .3], [1, .52], [.9, .74], [.62, .92]], .26, .015), lobeN: 5, lobeMm: 18, lobeSharp: .35, lobeVar: .6, lop: .06, k1: 'spikes', k1gap: 16, k1mm: 17, k1point: .75, k1var: .5, stemH: 52, stemD: 26, stemTipD: 25, stemFlare: .4, stemCollar: 8, stemEnd: 1, stemGnarl: .3 } },
-  mangosteen: { life: 55, p: { height: 135, width: 170, prof: O(.26, .012, [[.66, .09], [.95, .32], [1, .54], [.94, .77], [.75, .93]], .46, .06), k1: 'warts', k1gap: 200, k1mm: 0, lop: .025, lumpMm: .8, calyx: 4, calyxLenMm: 50, calyxMm: 6, calyxSharp: .05, calyxW: 1, calyxCurl: 5, stemH: 26, stemD: 20, stemTipD: 21, stemFlare: .4, stemEnd: .8 } },
+  mangosteen: { life: 55, p: { height: 135, width: 170, prof: O(.26, .012, [[.66, .09], [.95, .32], [1, .54], [.94, .77], [.75, .93]], .46, .06), k1: 'warts', k1gap: 200, k1mm: 0, lop: .025, lumpMm: .8, calyx: 4, calyxLenMm: 46, calyxMm: 6, calyxSharp: .02, calyxW: .84, calyxCurl: 4.5, calyxForm: 1, stemH: 26, stemD: 20, stemTipD: 21, stemFlare: .4, stemEnd: .8 } },
   kiwano: { life: 120, p: { height: 230, width: 135, prof: T(.36, .03, [[.8, .14], [.98, .34], [1, .55], [.88, .76], [.56, .92]], .3, .985), k1: 'horns', k1gap: 26, k1mm: 19, k1point: .55, k1var: .6, lumpMm: 1.8, lumpGap: 24, dotMm: .15, dotGap: 6, lop: .03, stemH: 14, stemD: 16, stemTipD: 13, stemCollar: 5 } },
   starfruit: { life: 110, p: { height: 220, width: 135, prof: T(.2, .02, [[.6, .12], [.95, .32], [1, .52], [.9, .73], [.6, .9]], .3, .98), lobeN: 5, lobeMm: 52, lobeSharp: -.75, lobeVar: .2, lobeTop: 8, lobeBase: 6, lumpMm: .8, lumpGap: 40, dotMm: .1, dotGap: 6, stemH: 14, stemD: 16, stemTipD: 12 } },
-  pineapple: { life: 190, p: { height: 270, width: 170, prof: O(.6, .015, [[.88, .08], [.98, .28], [1, .5], [.96, .72], [.8, .92]], .5, .01), k1: 'eyes', k1gap: 23, k1mm: 5.5, k1point: .75, k1var: .4, lumpMm: .8, dotMm: .15, dotGap: 5, stemH: 60, stemD: 46, stemTipD: 46, stemFlare: 1, stemTeeth: 9 } },
+  pineapple: { life: 190, p: { height: 270, width: 170, prof: O(.6, .015, [[.88, .08], [.98, .28], [1, .5], [.96, .72], [.8, .92]], .5, .01), k1: 'eyes', k1gap: 23, k1mm: 5.5, k1point: .75, k1var: .4, lumpMm: .8, dotMm: .15, dotGap: 5, stemH: 118, stemD: 62, stemTipD: 62, stemFlare: 1, stemTeeth: 9, stemCrown: 2 } },
   dragonFruit: { label: 'Dragon fruit', group: 'Exotic', g: ['Hylo', 'cereus'], noun: 'dragon', life: 120, p: { height: 240, width: 170, prof: T(.3, .03, [[.72, .12], [.97, .33], [1, .52], [.88, .75], [.58, .92]], .34, .985), k1: 'bracts', k1gap: 40, k1mm: 13, k1point: .85, k1stretch: .75, k1var: .5, lumpMm: 1.6, lumpGap: 45, lop: .03, stemH: 0, stemD: 20, stemTipD: 16 } },
   cacao: { label: 'Cacao pod', group: 'Exotic', g: ['Theo', 'broma'], noun: 'cacao', life: 180, p: { height: 300, width: 130, prof: T(.1, .012, [[.42, .12], [.88, .33], [1, .54], [.93, .74], [.66, .91]], .34, .985), lobeN: 10, lobeMm: 11, lobeSharp: .55, lobeVar: .5, bendDeg: 10, k1: 'beads', k1gap: 11, k1mm: 3.4, k1var: .95, lumpMm: 2.4, lumpGap: 20, stemH: 26, stemD: 19, stemTipD: 16, stemCollar: 7, stemGnarl: .4 } },
   // ---- garden ----
   ginger: { life: 150, p: { kind: 'branch', height: 250, width: 190, branchN: 12, branchGirth: 1, branchAngle: 60, branchRings: .8, prof: T(.5, .05, [[.9, .2], [.72, .36], [1, .55], [.66, .74], [.72, .87]], .4, .97), k1: 'none', grainMm: .06, stemH: 0, _skin: { k1: 'rings', k1gap: 10, k1mm: .9, k1point: .5, k1var: .7, wrinkMm: .25, wrinkGap: 7, lumpMm: 3.4, lumpGap: 30, scars: 6 } } },
-  strawberry: { life: 38, p: { height: 160, width: 138, prof: T(.18, .015, [[.5, .13], [.8, .35], [.97, .6], [.99, .78], [.84, .93]], .56, .995, .955), k1: 'seeds', k1gap: 10.5, k1mm: 1.5, k1point: .5, k1var: .4, lumpMm: 2, lumpGap: 32, lop: .05, calyx: 9, calyxLenMm: 40, calyxMm: 2, calyxSharp: .8, calyxW: .4, calyxCurl: 9, stemH: 30, stemD: 16, stemTipD: 12, stemBend: .6 } },
+  strawberry: { life: 38, p: { height: 160, width: 138, prof: T(.18, .015, [[.5, .13], [.8, .35], [.97, .6], [.99, .78], [.84, .93]], .56, 1, .985), k1: 'seeds', k1gap: 10.5, k1mm: 1.7, k1form: 1, k1point: .5, k1var: .4, lumpMm: 2, lumpGap: 32, lop: .05, calyx: 10, calyxLenMm: 46, calyxMm: 2, calyxSharp: .95, calyxW: .15, calyxCurl: 5, calyxForm: 1, stemH: 30, stemD: 16, stemTipD: 12, stemBend: .6 } },
   eggplant: { life: 230, p: { height: 310, width: 125, prof: O(.34, .01, [[.8, .07], [1, .24], [.92, .46], [.74, .7], [.6, .88]], .34, .01), bendDeg: 18, lumpMm: 1, lumpGap: 70, lop: .02, calyx: 5, calyxLenMm: 58, calyxMm: 4.4, calyxSharp: .55, calyxW: .5, calyxCurl: 2, stemH: 46, stemD: 24, stemTipD: 21, stemBend: .4, stemRibs: 5, stemRibDepth: .1, stemCollar: 5 } },
   pepper: { life: 90, p: { height: 170, width: 150, prof: O(.38, .08, [[.66, .06], [.85, .26], [.96, .5], [1, .74], [.87, .92]], .56, .16), lobeN: 4, lobeMm: 21, lobeSharp: .5, lobeVar: .6, lobeTop: 12, lobeBase: 15, lop: .06, lumpMm: 1.1, lumpGap: 65, bendDeg: 5, dents: 2, dentMm: 2.5, calyx: 5, calyxLenMm: 15, calyxMm: 2.4, calyxSharp: .2, calyxW: 1, stemH: 44, stemD: 18, stemTipD: 21, stemBend: .75, stemRibs: 5, stemRibDepth: .12, stemEnd: 1, stemCollar: 5 } },
   chilli: { label: 'Chilli', group: 'Garden', g: ['Pip', 'ericum'], noun: 'chilli', life: 120, p: { height: 330, width: 72, prof: T(.1, .006, [[.27, .1], [.55, .33], [.8, .57], [.97, .78], [.95, .92]], .6, .99, .985), bendDeg: 42, bendAt: 0, lobeN: 3, lobeMm: 5, lobeSharp: .1, lobeVar: .7, lobeSpin: 60, lumpMm: 1.2, lumpGap: 48, wrinkMm: .2, wrinkGap: 9, calyx: 6, calyxLenMm: 12, calyxMm: 1.6, calyxSharp: .2, calyxW: 1, stemH: 44, stemD: 19, stemTipD: 14, stemBend: 0.5, stemCollar: 6 } },
@@ -4595,12 +4683,12 @@ const A = {
 for (const k in A) { const l = LG.A[k]; for (const q of ['label', 'group', 'g', 'noun']) if (!A[k][q] && l) A[k][q] = l[q]; A[k].p = Object.assign({}, S0, A[k].p); }
 A.buddhasHand.p.stemH = 0;
 const GROUPS = ['Gourds & squash', 'Orchard', 'Citrus', 'Exotic', 'Garden'];
-const STEM = ['stemH', 'stemD', 'stemTipD', 'stemFlare', 'stemBend', 'stemRibs', 'stemRibDepth', 'stemEnd', 'stemCollar', 'stemGnarl', 'stemCut', 'stemTeeth', 'stemTilt', 'stemNodes', 'stemTwist'];
-const CAL = ['calyx', 'calyxLenMm', 'calyxMm', 'calyxSharp', 'calyxW', 'calyxCurl'];
-const K = q => ['', 'gap', 'mm', 'point', 'stretch', 'var', 'rib', 'lo', 'hi', 'fade'].map(s => q + s);
+const STEM = ['stemH', 'stemD', 'stemTipD', 'stemFlare', 'stemBend', 'stemRibs', 'stemRibDepth', 'stemEnd', 'stemCollar', 'stemGnarl', 'stemCut', 'stemTeeth', 'stemTilt', 'stemNodes', 'stemTwist', 'stemCrown'];
+const CAL = ['calyx', 'calyxLenMm', 'calyxMm', 'calyxSharp', 'calyxW', 'calyxCurl', 'calyxForm'];
+const K = q => ['', 'gap', 'mm', 'point', 'stretch', 'var', 'rib', 'lo', 'hi', 'fade', 'form'].map(s => q + s);
 const FINE = ['poreMm', 'poreGap', 'dotMm', 'dotGap', 'striaMm', 'striaN', 'russet', 'grainMm', 'wrinkMm', 'wrinkGap', 'scars', 'lumpMm', 'lumpGap'];
 const SKIN = [...K('k1'), ...K('k2'), 'leafN', 'leafRib', 'leafReach', 'leafStep', ...FINE];
-const BODY = ['kind', 'kindB', 'height', 'width', 'depthRatio', 'prof', 'lobeN', 'lobeMm', 'lobeSharp', 'lobeVar', 'lobeWaist', 'lobeTop', 'lobeBase', 'lobeSpin', 'lobeBias', 'cleftMm', 'cleftW', 'cleftDir', 'bendDeg', 'bendAt', 'lop', 'dents', 'dentMm', 'branchN', 'branchGirth', 'branchAngle', 'branchRings', 'branchFlat'];
+const BODY = ['kind', 'kindB', 'height', 'width', 'depthRatio', 'prof', 'lobeN', 'lobeMm', 'lobeSharp', 'lobeVar', 'lobeWaist', 'lobeTop', 'lobeBase', 'lobeSpin', 'lobeBias', 'lobeWild', 'cleftMm', 'cleftW', 'cleftDir', 'cleftFade', 'bendDeg', 'bendAt', 'lop', 'dents', 'dentMm', 'branchN', 'branchGirth', 'branchAngle', 'branchRings', 'branchFlat', 'branchPack'];
 const MMK = ['height', 'width', 'dipTop', 'dipBase', 'lobeMm', 'lobeTop', 'lobeBase', 'cleftMm', 'cleftW', 'lumpMm', 'lumpGap', 'k1gap', 'k1mm', 'k2gap', 'k2mm', 'poreMm', 'poreGap', 'dotMm', 'dotGap', 'striaMm', 'grainMm', 'calyxLenMm', 'calyxMm', 'calyxCurl', 'dentMm', 'wrinkMm', 'wrinkGap', 'leafRib', 'leafStep', 'inRind', 'inSeed', 'splitMm', 'splitDeep', 'splitLip', 'splitOff'];
 // rescale a whole design, skin included (life size, enlargements)
 function scale(p, f) { const q = JSON.parse(JSON.stringify(p)), r = (v, n) => +(+v).toFixed(n); for (const k of MMK) if (q[k]) q[k] = r(q[k] * f, k === 'height' || k === 'width' ? 0 : 2); if (q.stemH > 0) { q.stemH = Math.round(clamp(q.stemH * f, 8, 150)); for (const k of ['stemD', 'stemTipD', 'stemCollar']) q[k] = Math.round(q[k] * f); q.stemD = Math.max(8, q.stemD); q.stemTipD = Math.max(6, q.stemTipD); } if (q.foldMm) q.foldMm = r(q.foldMm * f, 2); if (Array.isArray(q.touches)) for (const t of q.touches) { t.r = r(t.r * f, 2); if (t.t !== 'rub') t.m = r(t.m * f, 2); } return q; }
@@ -4736,6 +4824,7 @@ const jobs = {
   quick({ p, n }) { return { f: slimF(build(p, p.kind === 'branch' ? 8000 : n)) }; },
   full({ p, n, grid }) { const { f, an } = grid ? FX.made(p, ...grid) : made(p, p.kind === 'branch' ? 60000 : n), m0 = FX.formMesh(f), m = f.mesh ? { ...m0, positions: m0.positions.slice(), indices: m0.indices.slice() } : m0; last = { f, an }; return { f: slimF(f, m), an: slimA(f, an, m) }; },
   pieces({ A, step }) { return last ? piecesOf(last.f, last.an, A, step) : []; },
+  stem({ p, a, b }) { const f = FC.buildForm(p, a, b), an = FC.analyze(f); return { f, an }; },
   make({ p, res, mold, grid }) { const { f, an } = FX.made(p, ...(grid || gridOf(p, res))), m = FX.formMesh(f); return { f: slimF(f, m), an: slimA(f, an, m), pieces: mold ? piecesOf(f, an, f.cut ? Math.ceil(f.NC * (an.seams.N === 2 ? 0.75 : 1.3 / an.seams.N)) : Math.max(24, Math.ceil((f.NC || 300) / an.seams.N) + 4), 1) : null }; },
 };
 function gridOf(p, res) { const r = RES[res] || RES.std; return p.kind === 'branch' ? [r[2], 0] : FX.gridFor(p, r[0], r[1]); }
@@ -4756,7 +4845,7 @@ function lane(name) {
 const here = t => setTimeout(() => { try { t.yes(jobs[t.job](t.args)); } catch (e) { t.no(e); } }, 10);
 function call(job, args, name = 'quick') { if (args && args.p) args = { ...args, p: pack(args.p) }; return new Promise((yes, no2) => { const t = { yes, no: no2, job, args }, w = lane(name); if (!w.wk) return here(t); const id = ++no; w.wait.set(id, t); w.wk.postMessage({ id, job, args }); }); }
 // ---- the same names as the older builder ----
-FC.buildForm = (p, a, b) => is2(p) && !p._stem ? build(p, Math.max(2000, a * b)) : p.rel === 1 ? FX.asRing(L.buildForm(p, a, b)) : L.buildForm(p, a, b);
+FC.buildForm = (p, a, b) => is2(p) && !p._stem ? build(p, Math.max(2000, a * b)) : p._stem && p.stemCrown ? FX.crownForm(p, a, b) : p.rel === 1 ? FX.asRing(L.buildForm(p, a, b)) : L.buildForm(p, a, b);
 FC.stemParams = p => { const q = L.stemParams(p); if (is2(p) && p.rel !== 0) q.rel = 1; delete q.eng; delete q.kind; return q; };
 FC.formMesh = f => is2(f) ? f._mesh || FX.formMesh(f) : L.formMesh(f);
 FC.analyze = f => { if (is2(f)) return plan(f); const a = L.analyze(f); a.parts = a.seams.N; return a; };
@@ -6008,7 +6097,7 @@ async function fruit(spec, i) { const a = { ...spec, key: hash(JSON.stringify([s
 const AGES = SX.AGES.map(x => x[0]), SKIP = ['pic', 'ripe', 'name', 'common', 'genome', 'variation', 'exportRes', 'lampGlow', 'clay', 'clayColor', 'clayGlow', 'finish', 'preset', 'fitting', 'opening', 'spareHeight', 'seamMarks', 'moldMax', 'moldMode', 'moldParts', 'seamMode', 'seamRotation', 'plasterWall', 'draft', 'ease', 'adapt'], bare = p => { const q = {}; for (const k in p) if (!SKIP.includes(k) && p[k] !== undefined) q[k] = p[k]; return q; };
 let turn0 = 0; const canOpen = () => D.p.eng === 2 && D.p.kind !== 'branch';
 function cast(total) { // who is in the picture
-  const l = look(), tex = texNow(D.G), wood = GG => { const p = SX.A[SX.roles(GG).top]; return ['Orchard', 'Exotic', 'Citrus'].includes(p.group) ? .7 : .25; }, mk = (p, a, mat = 0) => ({ p: bare(p), age: a, g: GROW.hueAge(a), mm: mmOf(p), look: l, tex, seed: D.G.gseed || 1, woody: wood(D.G), mat }), now = mat => mk(D.p, D.a, mat), at = a => Math.abs(a - D.a) < .02 ? now() : mk(host.aged(D.ripe, a), a), old = D.p.eng !== 2; let out; turn0 = GROW.facing(D.p);
+  const l = look(), tex = texNow(D.G), wood = GG => { const p = SX.A[SX.roles(GG).top]; return ['Orchard', 'Exotic', 'Citrus'].includes(p.group) ? .7 : .25; }, mk = (p, a, mat = 0) => ({ p: bare(p), age: a, g: GROW.hueAge(a), mm: mmOf(p), look: l, tex, seed: D.G.gseed || 1, woody: p.stemCrown ? .1 : wood(D.G), mat }), now = mat => mk(D.p, D.a, mat), at = a => Math.abs(a - D.a) < .02 ? now() : mk(host.aged(D.ripe, a), a), old = D.p.eng !== 2; let out; turn0 = GROW.facing(D.p);
   if (D.comp === 'growth' && !old) { const hero = sheet() ? D.a : 0; out = D.set === 'studio' || D.set === 'draw' ? AGES.map(at) : [at(hero), ...AGES.filter(a => Math.abs(a - hero) > .2).slice(0, 5).map(at)]; }
   else if (D.comp === 'cut') { // outside and inside. What cannot be opened (ginger, Buddha's hand, older designs) is shown from both sides
     const can = canOpen(), on = k => D.set !== 'draw' || D.parts[k], young = f => on('young') ? [[-.5, 'young'], [-1, 'in bud']].filter(q => Math.abs(q[0] - D.a) > .2).map(([a, name]) => ({ ...pose(f(at(a)), 0, 0), role: 'young', name })) : [], cut = (p, T) => { const q = { ...p, splitT: 'none' }; if (!FX.isOpen(p) && q.inK === 'flesh') Object.assign(q, SX.insideFor(D.G, SX.roles(D.G), q)); return Object.assign(q, SX.opened(q, T), T === 'cross' ? { splitTilt: 0 } : {}); }, shut = p => FX.isOpen(p) ? { ...p, splitT: 'none' } : p, pose = (o, turn, tilt) => ({ ...o, pose: { turn, tilt, dir: 270 } });
@@ -6345,8 +6434,8 @@ const SL2 = {
   inside: [['inMm', 'Relief', 0, 2, .01, pct], ['inRind', 'Rind', .5, 45, .1, v => n1(v) + ' mm'], ['inSeed', 'Seeds / layers', 1.5, 90, .1, v => n1(v) + ' mm'], ['inN', 'Segments', 2, 20, 1, v => v], ['inOpen', 'Core size', .05, .95, .01, pct], ['inAt', 'Core height', .15, .85, .01, pct]],
   hollow: [['dipTop', 'Stem hollow', -30, 60, .5, v => v ? (v > 0 ? '+' : '') + n1(v) + ' mm' : 'as drawn'], ['dipTopW', 'Hollow width', .1, 1, .01, pct], ['dipBase', 'Blossom hollow', -30, 50, .5, v => v ? (v > 0 ? '+' : '') + n1(v) + ' mm' : 'as drawn'], ['dipBaseW', 'Hollow width', .1, 1, .01, pct]],
   axis: [['bendDeg', 'Bend', -78, 78, 1, v => v ? v + '°' : 'straight'], ['bendAt', 'Bend where', 0, 1, .01, v => v < .15 ? 'all along' : v > .8 ? 'at the neck' : 'upper part'], ['lop', 'Lopsided', 0, .2, .005, v => v ? Math.round(v * 500) + '%' : 'even'], ['lumpMm', 'Uneven growth', 0, 12, .1, mmOr('none')], ['lumpGap', 'Swellings every', 10, 120, 1, v => n1(v) + ' mm']],
-  lobes: [['lobeN', 'Ribs / lobes', 0, 30, 1, v => v || 'none'], ['lobeMm', 'Depth', 0, 60, .5, mmOr('flat')], ['lobeSharp', 'Shape', -1, 1, .05, v => v < -.15 ? 'ridges' : v > .15 ? 'creases' : 'waves'], ['lobeVar', 'Uneven', 0, 1, .01, pct], ['lobeTop', 'Shoulders rise', 0, 40, .5, mmOr('none')], ['lobeBase', 'Feet', 0, 30, .5, mmOr('none')], ['lobeBias', 'Strongest', -1, 1, .05, v => v < -.2 ? 'at the base' : v > .2 ? 'at the top' : 'evenly'], ['lobeWaist', 'Fade at waist', 0, 1, .01, v => v ? pct(v) : 'no'], ['lobeSpin', 'Twist', -360, 360, 1, v => v + '°'],
-    ['cleftMm', 'Cleft depth', 0, 40, .5, mmOr('none')], ['cleftW', 'Cleft width', 2, 90, 1, v => n1(v) + ' mm'], ['cleftDir', 'Cleft facing', 0, 359, 1, v => v + '°']],
+  lobes: [['lobeN', 'Ribs / lobes', 0, 30, 1, v => v || 'none'], ['lobeMm', 'Depth', 0, 60, .5, mmOr('flat')], ['lobeSharp', 'Shape', -1, 1, .05, v => v < -.15 ? 'ridges' : v > .15 ? 'creases' : 'waves'], ['lobeVar', 'Uneven', 0, 1, .01, pct], ['lobeWild', 'Ribs merge', 0, 1, .01, v => v ? pct(v) : 'no'], ['lobeTop', 'Shoulders rise', 0, 40, .5, mmOr('none')], ['lobeBase', 'Feet', 0, 30, .5, mmOr('none')], ['lobeBias', 'Strongest', -1, 1, .05, v => v < -.2 ? 'at the base' : v > .2 ? 'at the top' : 'evenly'], ['lobeWaist', 'Fade at waist', 0, 1, .01, v => v ? pct(v) : 'no'], ['lobeSpin', 'Twist', -360, 360, 1, v => v + '°'],
+    ['cleftMm', 'Cleft depth', 0, 40, .5, mmOr('none')], ['cleftW', 'Cleft width', 2, 90, 1, v => n1(v) + ' mm'], ['cleftFade', 'Cleft fades out', 0, 1, .01, v => v ? pct(v) : 'no'], ['cleftDir', 'Cleft facing', 0, 359, 1, v => v + '°']],
   branch: [['branchN', 'Knobs / fingers', 4, 20, 1, v => v], ['branchGirth', 'Thickness', .6, 1.5, .01, pct], ['branchAngle', 'Spread', 35, 80, 1, v => v + '°'], ['branchRings', 'Growth rings', 0, 1.5, .01, v => v ? pct(v) : 'none']],
   k1: lay('k1'), k2: lay('k2'),
   leaves: [['leafN', 'Leaves', 2, 16, 1, v => v], ['leafRib', 'Midrib width', 4, 90, 1, v => n1(v) + ' mm'], ['leafReach', 'Outer leaves reach', .35, 1.05, .01, pct], ['leafStep', 'Leaf thickness', .5, 6, .1, v => n1(v) + ' mm']],
@@ -6386,7 +6475,7 @@ function syncTools() {
   for (const k in inputs2) { inputs2[k].el.value = P[k]; $('#no-' + k).textContent = inputs2[k].fmt(+P[k]); }
   for (const q of ['k1', 'k2']) { $('#sel-' + q).value = P[q]; $('#s2-' + q).hidden = P[q] === 'none'; }
   const g = (k, off) => { const r = $('#r2-' + k); if (r) r.classList.toggle('irr-off', off); };
-  for (const k of ['lobeMm', 'lobeSharp', 'lobeVar', 'lobeTop', 'lobeBase', 'lobeBias', 'lobeWaist', 'lobeSpin']) g(k, !P.lobeN); for (const k of ['cleftW', 'cleftDir']) g(k, !P.cleftMm); g('poreGap', !P.poreMm); g('dotGap', !P.dotMm); g('striaN', !P.striaMm); g('dentMm', !P.dents); g('wrinkGap', !P.wrinkMm);
+  for (const k of ['lobeMm', 'lobeSharp', 'lobeVar', 'lobeTop', 'lobeBase', 'lobeBias', 'lobeWaist', 'lobeSpin', 'lobeWild']) g(k, !P.lobeN); for (const k of ['cleftW', 'cleftDir', 'cleftFade']) g(k, !P.cleftMm); g('poreGap', !P.poreMm); g('dotGap', !P.dotMm); g('striaN', !P.striaMm); g('dentMm', !P.dents); g('wrinkGap', !P.wrinkMm);
   $('#stemBox').hidden = br; $('#calyxBox').hidden = br;
   const T = P.splitT || 'none', open = FX.isOpen(P); document.querySelectorAll('#openT button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === T)); $('#openBox').hidden = !open;
   for (const [k, L] of Object.entries(OPEN_FOR)) $('#r2-' + k).hidden = !L.includes(T); for (const [k, u] of Object.entries(USES)) $('#r2-' + k).hidden = !u(P.inK); $('#r2-inAt').hidden = !USES.inAt(P.inK) || T !== 'half' && T !== 'wedge';
@@ -6745,7 +6834,7 @@ function tubesOf(lines, r, color) {
 }
 // new forms are built in the background: a quick one while a slider moves, the settled one (fine skin, mold plan, eased undercuts) when it rests
 let ver = 0, shownVer = 0, quickOn = false, quickNext = false, fullOn = false, fullNext = false, fullAt = 0;
-const fail2 = e => { busy(); $('#dims').textContent = 'This form could not be built (' + e.message + '). Undo, or move the last slider back.'; };
+const fail2 = e => { if (keptFailed()) return; busy(); $('#dims').textContent = 'This form could not be built (' + e.message + '). Undo, or move the last slider back.'; };
 function quick2() {
   if (quickOn) { quickNext = true; return; } quickOn = true; const v = ver;
   ENG.call('quick', { p: P, n: 45000 }).then(({ f }) => { if (P.eng === 2 && v > shownVer && !groupMode) { shownVer = v; form = f; buildStem(false); showForm(null); updateDims(); updateOpening(); } }).catch(e => { if (v === ver) fail2(e); }).finally(() => { quickOn = false; if (quickNext) { quickNext = false; if (P.eng === 2) quick2(); } });
@@ -6753,7 +6842,7 @@ function quick2() {
 const ruled = () => is2() || P.rel === 1; // follows the no-undercut rule
 function full2() {
   if (fullOn) { fullNext = true; if (Date.now() - fullAt > 2500) ENG.drop('main'); return; } fullOn = true; fullAt = Date.now(); const v = ver; busy('Growing the fine skin, planning the mold…');
-  ENG.call('full', { p: P, n: 330000, grid: is2() ? null : settledRes() }, 'main').then(r => { if (v !== ver || !ruled()) return; shownVer = v; form = r.f; an = r.an; buildStem(true); needAnalyze = false; busy(); showForm(an); updateDims(); updateMoldPanel(); updateOpening(); }).catch(e => { if (v === ver) fail2(e); }).finally(() => { fullOn = false; if (fullNext) { fullNext = false; if (ruled()) full2(); } });
+  Promise.all([ENG.call('full', { p: P, n: 330000, grid: is2() ? null : settledRes() }, 'main'), crownReady()]).then(([r]) => { if (v !== ver || !ruled()) return; keptOpened(); shownVer = v; form = r.f; an = r.an; buildStem(true); needAnalyze = false; busy(); showForm(an); updateDims(); updateMoldPanel(); updateOpening(); }).catch(e => { if (v === ver) fail2(e); }).finally(() => { fullOn = false; if (fullNext) { fullNext = false; if (ruled()) full2(); } });
 }
 function rebuild() {
   pending = false; if (!renderer) return; if (groupMode) { stillDirty = true; }
@@ -6768,16 +6857,19 @@ function runAnalysis() {
   if (!form) return; busy('Planning mold…'); const v = ver;
   setTimeout(() => {
     if (ruled() || v !== ver) { return; } const [nc, nr] = settledRes(); form = FC.buildForm(P, nc, nr);
-    an = FC.analyze(form); buildStem(true); needAnalyze = false; busy();
+    an = FC.analyze(form); keptOpened(); buildStem(true); needAnalyze = false; busy();
     showForm(an); updateDims(); updateMoldPanel(); updateOpening();
   }, 10);
 }
 let stemForm = null, stemAn = null, stemMesh = null, stemMoldGroup = null;
 const hasStem = p => p.stemH > 0 && (p.eng === 2 ? p.kind !== 'branch' && p.splitT !== 'half' && p.splitT !== 'cross' : p.stemSep !== false), stemOn = () => hasStem(P);
 const stemAt = (m, f, lift = 0) => { const t = f.eng === 2 ? f.tilt || 0 : 0; m.position.set(f.pole[0] + Math.sin(t) * lift, f.pole[1], (f.eng === 2 ? f.pole[2] : f.H) + Math.cos(t) * lift); m.rotation.y = t; };
+let CROWN = null; const stemGrid = p => [120, Math.max(60, Math.min(160, Math.round(p.stemH * 1.4)))], crownKey = p => JSON.stringify([FC.stemParams(p), stemGrid(p)], (k, v) => /^(name|common|pic|genome|ripe|touches|variation|clay.*|finish|exportRes|lampGlow)$/.test(k) ? undefined : v);
+async function crownReady() { if (!P.stemCrown || !stemOn()) return; const key = crownKey(P), [a, b] = stemGrid(P); if (CROWN && CROWN.key === key) return; try { CROWN = { key, ...await ENG.call('stem', { p: FC.stemParams(P), a, b }, 'stem') }; } catch (e) { } }
 function buildStem(analyze) {
   if (!stemOn()) { stemForm = stemAn = null; return; }
-  stemForm = FC.buildForm(FC.stemParams(P), 120, Math.max(60, Math.min(160, Math.round(P.stemH * 1.4))));
+  const c = P.stemCrown && CROWN && CROWN.key === crownKey(P) ? CROWN : null; if (c) { stemForm = c.f; stemAn = analyze ? c.an : null; return; }
+  stemForm = FC.buildForm(FC.stemParams(P), ...stemGrid(P));
   stemAn = analyze ? FC.analyze(stemForm) : null;
 }
 function showStem() {
@@ -7000,7 +7092,7 @@ async function packageFiles(msg, opt) {
     let stemX = null;
     const k = f.k, info = { design: P.name, units: 'mm', shrinkage_percent: P.shrink, fired_height_mm: P.height, print_height_with_spare_mm: +(f.H + f.spareH).toFixed(1), hole_after_firing_mm: +(f.spareR * 2 * (1 - P.shrink / 100)).toFixed(1), mold_parts: a.parts || a.seams.N, locked_area_percent: +a.lockPct.toFixed(3), seam_style: P.seamMode, triangles_positive: m.indices.length / 3 };
     if (stemOn()) {
-      const sf = FC.buildForm(FC.stemParams(P), Math.max(160, Math.round(nc / 2)), Math.max(100, Math.min(400, Math.round(P.stemH * 3)))), sa = FC.analyze(sf), sm = FC.formMesh(sf);
+      const { f: sf, an: sa } = await ENG.call('stem', { p: FC.stemParams(P), a: Math.max(160, Math.round(nc / 2)), b: Math.max(100, Math.min(400, Math.round(P.stemH * 3))) }, 'stem'), sm = FC.formMesh(sf);
       if (opt.form) files[`${base}-stem-positive.stl`] = FC.stl(sm, P.name + ' stem');
       if (opt.mold) FC.moldPieces(sf, sa, Math.ceil(sf.NC / sa.seams.N) + 4, 1).forEach((pc, kk, l) => files[`${base}-stem-mold-part-${kk + 1}-of-${l.length}.stl`] = FC.stl(pc, 'stem mold part ' + (kk + 1)));
       info.stem = { separate_piece: true, fired_length_mm: P.stemH, fired_diameter_mm: P.stemD, seat_diameter_on_fruit_mm: +(f.seatR * 2 / f.k).toFixed(1), mold_parts: sa.parts || sa.seams.N, locked_area_percent: +sa.lockPct.toFixed(3), pour_hole_print_mm: +(sf.spareR * 2).toFixed(1) };
@@ -7113,13 +7205,14 @@ const libGet = () => { try { return JSON.parse(localStorage.getItem(LK) || '[]')
 const libSet = v => { try { localStorage.setItem(LK, JSON.stringify(v)); } catch (e) { } };
 function renderLib() {
   const items = libGet(), host = $('#lib'); host.textContent = '';
-  if (!items.length) { host.innerHTML = '<p class="note">No saved designs yet.</p>'; return; }
+  if (!items.length && !GONE.length) { host.innerHTML = '<p class="note">No saved designs yet.</p>'; libLen = 0; return; }
   items.forEach((it, i) => {
     const d = document.createElement('div'), s = document.createElement('span'); s.textContent = it.name + ' · ' + it.params.height + ' mm'; d.append(s);
     const o = document.createElement('button'); o.textContent = 'Open'; o.onclick = () => { P = loadDesign(it.params); pushHistory(); syncUI(); change('all'); };
-    const x = document.createElement('button'); x.textContent = 'Remove'; x.onclick = () => { const v = libGet(); v.splice(i, 1); libSet(v); renderLib(); };
+    const x = document.createElement('button'); x.textContent = 'Remove'; x.onclick = () => dropDesign(i);
     d.append(o, x); host.append(d);
   });
+  goneRows(host, items.length);
 }
 $('#save').addEventListener('click', () => { const v = libGet(); v.unshift({ name: P.name, params: JSON.parse(JSON.stringify(P)) }); libSet(v.slice(0, 40)); renderLib(); });
 $('#importFile').addEventListener('change', async e => {
@@ -7491,7 +7584,41 @@ async function showPart(v) {
   else if (POM.api) POM.api.show(true);
 }
 document.querySelectorAll('#part button').forEach(b => b.addEventListener('click', () => { if (b.dataset.v === 'pom') showPart('pom'); }));
+// ---------- the design on the table is kept in this browser, so a page refresh opens on it again ----------
+// (the photo of a finished sculpture has its own drawer, PHOTO; only its number is part of the design)
+const KEEP = { key: 'fructa-design-v1', tries: 'fructa-design-tries', start: JSON.stringify(P), last: null, from: null };
+// a stored design is only trusted when every number is a number and every parent still exists
+function soundDesign(p) {
+  if (!goodDesign(p)) return false; const known = { ...D, ...FX.DEF };
+  for (const k in p) if (typeof known[k] === 'number' && !Number.isFinite(p[k])) return false;
+  if (!(p.height > 0 && p.width > 0 && p.shrink >= 0 && p.shrink < 60)) return false; if (p.prof && !p.prof.every(q => Array.isArray(q) && q.every(Number.isFinite))) return false;
+  const g = p.genome; if (g && !(Array.isArray(g.parents) && g.parents.length && g.parents.every(x => x && SX.A[x.k]))) return false;
+  return (!p.touches || Array.isArray(p.touches)) && (!p.age || Number.isFinite(p.age) && (!p.ripe || goodDesign(p.ripe))) && (!p.pic || typeof p.pic === 'object');
+}
+function keepNow() { const s = JSON.stringify(P); if (s === KEEP.last) return; KEEP.last = s; try { localStorage.setItem(KEEP.key, '{"v":1,"design":' + s + '}'); } catch (e) { } }
+function keepForget() { try { localStorage.removeItem(KEEP.key); localStorage.removeItem(KEEP.tries); } catch (e) { } }
+function reopen() {
+  KEEP.last = KEEP.start; let s = null, n = 0; try { s = localStorage.getItem(KEEP.key); n = +localStorage.getItem(KEEP.tries) || 0; } catch (e) { }
+  if (s) try {
+    const j = JSON.parse(s), p = j && j.v === 1 && j.design; if (n > 3 || !soundDesign(p)) throw 0; // four openings in a row that never finished: start fresh
+    P = loadDesign(FC.migrate(p)); KEEP.last = KEEP.from = lastSnap = JSON.stringify(P); try { localStorage.setItem(KEEP.tries, n + 1); } catch (e) { }
+  } catch (e) { P = JSON.parse(KEEP.start); KEEP.from = null; keepForget(); }
+  setInterval(keepNow, 700); addEventListener('pagehide', keepNow); document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); });
+}
+const keptOpened = () => { try { localStorage.removeItem(KEEP.tries); } catch (e) { } };
+// the kept design cannot be built any more: back to the usual start
+function keptFailed() { if (!KEEP.from || JSON.stringify(P) !== KEEP.from) return false; KEEP.from = null; P = JSON.parse(KEEP.start); KEEP.last = lastSnap = KEEP.start; keepForget(); hist.length = fut.length = 0; updUndo(); syncUI(); change('all'); return true; }
+
+// ---------- library: a removed design can be put back for ten seconds ----------
+const GONE = []; let libLen = null;
+function dropDesign(i) { const v = libGet(), it = v.splice(i, 1)[0]; if (!it) return; const at = GONE.findIndex(g => g.i > i); for (const g of GONE) if (g.i > i) g.i--; const g = { it, i }; g.t = setTimeout(() => { GONE.splice(GONE.indexOf(g), 1); renderLib(); }, 10000); GONE.splice(at < 0 ? GONE.length : at, 0, g); libSet(v); libLen = v.length; renderLib(); const b = $('#lib').querySelectorAll('.gone button')[GONE.indexOf(g)]; if (b) b.focus({ preventScroll: true }); }
+function bringBack(g) { const v = libGet(), i = Math.min(g.i, v.length), n = GONE.indexOf(g); clearTimeout(g.t); GONE.splice(n, 1); v.splice(i, 0, g.it); GONE.forEach((o, e) => { if (e >= n) o.i++; }); libSet(v); libLen = v.length; renderLib(); }
+function goneRows(host, n) { // in the place each one had; designs saved meanwhile go on top
+  if (libLen !== null && n > libLen) for (const g of GONE) g.i += n - libLen; libLen = n; const rows = [...host.querySelectorAll(':scope > div')];
+  for (const g of GONE) { const d = document.createElement('div'), s = document.createElement('span'), b = document.createElement('button'); d.className = 'gone'; d.setAttribute('role', 'status'); s.textContent = 'Removed ' + g.it.name; b.textContent = 'Undo'; b.onclick = () => bringBack(g); d.append(s, b); host.insertBefore(d, rows[g.i] || null); }
+}
 // ---------- boot ----------
+reopen();
 syncUI(); renderLib(); updUndo();
 try { init3D(); change('all'); }
 catch (e) { $('#loading').textContent = 'The 3D viewer could not start (' + e.message + ').'; }
