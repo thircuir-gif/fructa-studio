@@ -6348,7 +6348,7 @@ function push0() { sync(); }
 return {
   // Fructa changed the design (undo, a new species, an age, a slider): follow it, and rebuild only what differs
   follow(view) { const set = D.set, comp = D.comp, kindOf = () => JSON.stringify([D.G.parents, D.G.gseed]), sort = kindOf(), was = JSON.stringify(optNow()); read(); sync(); if (!open) return; change(keyNow() !== formKey || JSON.stringify(optNow()) !== was ? 'form' : 'paint', view || (set !== D.set || comp !== D.comp || sort !== kindOf() ? 'new' : undefined)); },
-  show(on) { open = on; if (!on) return; read(); sync(); fit(); if (!TR) return busy(bad); change(keyNow() !== formKey ? 'form' : 'paint', formKey ? undefined : 'new'); if (need && !going) go(); },
+  show(on) { open = on; if (!on) return; read(); sync(); fit(); if (!TR) return busy(bad); const other = keyNow() !== formKey; change(other ? 'form' : 'paint', other ? 'new' : undefined); if (need && !going) go(); },
   get shooting() { return shooting; }, stop() { halt = true; }, get idle() { return !going && !need; }, get TR() { return TR; }, get D() { return D; }, get last() { return POM_LAST; }, get film() { return VID_LAST; }, get scene() { return scene; }, get plate() { return plate; }, get items() { return items; }, story: storyNow,
 };
 }
